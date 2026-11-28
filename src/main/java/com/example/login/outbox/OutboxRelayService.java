@@ -1,28 +1,30 @@
-package com.example.login.event;
+package com.example.login.outbox;
 
 import com.example.login.config.RabbitMQConfig;
-import com.example.login.outbox.Outbox;
-import com.example.login.outbox.OutboxRepository;
+import com.example.login.event.EventMessage;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
 
+import java.sql.Time;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
-/**
- * [Outbox 2단계: 발송기(relay)]
- * outbox 테이블에서 아직 안 보낸(pending) 행을 꺼내 RabbitMQ 로 보내고, 보낸 행은 sent 로 표시한다.
- * 누가 이벤트를 건네주는 게 아니라, 스스로 2초마다 DB 를 보고 일을 찾는다.
- *
- * 전달 보장: "최소 한 번" (at-least-once)
- *  - RabbitMQ 로 보낸 직후, sent 표시를 저장하기 전에 서버가 죽으면 그 행은 pending 으로 남아
- *    다음에 한 번 더 보내진다. 그래서 받는 쪽은 같은 이벤트가 두 번 와도 괜찮아야 한다
- *    (알림 서비스: event_id unique / X·탈퇴 정리: 두 번 지워도 결과가 같음).
- */
+
+// [Outbox 2단계: 발송기(relay)]
+ // outbox 테이블에서 아직 안 보낸(pending) 행을 꺼내 RabbitMQ 로 보내고, 보낸 행은 sent 로 표시한다.
+ // 누가 이벤트를 건네주는 게 아니라, 스스로 2초마다 DB 를 보고 일을 찾는다.
+
+ // 전달 보장: "최소 한 번" (at-least-once)
+ // RabbitMQ 로 보낸 직후, sent 표시를 저장하기 전에 서버가 죽으면 그 행은 pending 으로 남아
+ //   다음에 한 번 더 보내진다. 그래서 받는 쪽은 같은 이벤트가 두 번 와도 괜찮아야 한다
+ //   (알림 서비스: event_id unique / X·탈퇴 정리: 두 번 지워도 결과가 같음).
+
 @Slf4j
 @Service
 // @Scheduled 를 동작하게 하는 스위치. 이게 없으면 @Scheduled 가 붙어 있어도 아무 일도 일어나지 않는다
@@ -48,6 +50,7 @@ public class OutboxRelayService {
     //  메서드에 파라미터가 있으면 스케줄러가 부를 수 없으므로 파라미터 없이 둔다.
     @Scheduled(fixedDelay = 2000)
     public void processPendingEvents() {
+
         // 1) 안 보낸 행을 오래된 순(id 오름차순)으로 최대 100개 꺼낸다.
         //    메서드 이름이 곧 쿼리: where status = ? order by id asc limit 100
         //    이 조회에 맞춰 엔티티에 (status, id) 인덱스를 걸어 두었다.
@@ -66,12 +69,27 @@ public class OutboxRelayService {
                 //    → exchange 가 이 키에 바인딩된 큐들(알림 큐, X 탈퇴 정리 큐)에 한 통씩 넣는다.
                 //    참고: 예외 없이 끝나면 "보냈다"이지 "브로커가 받았다"는 확인은 아니다
                 //    (확실히 하려면 Publisher Confirms. 지금은 Rabbit 이 꺼져 있으면 여기서 예외가 나므로 충분)
-                rabbitTemplate.convertAndSend(exchange, outbox.getType(), message);
+                // 지역변수로 새 영수증 발급
+                CorrelationData correlationData = new CorrelationData(outbox.getEventId());
+                rabbitTemplate.convertAndSend(exchange, outbox.getType(), message, correlationData);
+                // 브로커의 응답을 대기한다.
+                CorrelationData.Confirm confirm = correlationData.getFuture().get(3, TimeUnit.SECONDS);
 
+                if(!confirm.ack()){
+                    throw new RuntimeException("RabbitMQ 브로커 Nack 응답." + confirm.reason());
+                }
+                // 큐 라우팅 실패(반송) 여부 확인
+                if (correlationData.getReturned() != null) {
+                    throw new RuntimeException("RabbitMQ 큐 라우팅 실패 (Returned) - routingKey: " + outbox.getType());
+                }
                 // 5) 보냈으면 sent 로 바꾸고 보낸 시각을 기록 → 저장(이 save 가 바로 커밋된다)
                 //    다음 주기의 조회(status = pending)에는 더 이상 안 잡힌다 → 다시 보내지 않는다
                 outbox.markAsSent();
                 outboxRepository.save(outbox);
+            }catch(InterruptedException e){
+                // 그만하라는 일종의 표시
+                Thread.currentThread().interrupt();
+                break;
             } catch (Exception e) {
                 // 6) 실패: JSON 읽기 실패, RabbitMQ 연결 실패 등.
                 //    상태는 pending 그대로 두고 시도 횟수만 올린다 → 다음 주기에 다시 시도된다
