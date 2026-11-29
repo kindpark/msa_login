@@ -29,7 +29,6 @@ import static org.awaitility.Awaitility.await;
  *   (Testcontainers 안의 shaded awaitility 가 아니라 org.awaitility 를 쓴다)
  */
 @SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@Import(TestcontainersConfiguration.class)
 class WithdrawalIntegrationTest {
 
     @Autowired

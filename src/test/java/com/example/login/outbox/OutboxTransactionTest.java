@@ -15,7 +15,6 @@ import java.util.Optional;
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 
 @SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
-@Import(TestcontainersConfiguration.class)
 public class OutboxTransactionTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
