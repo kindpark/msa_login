@@ -16,6 +16,8 @@ public enum ErrorCode {
     // 400 BAD REQUEST
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "입력값이 올바르지 않습니다."),
     INVALID_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "현재 비밀번호가 일치하지 않습니다."),
+    INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", "비밀번호 재설정 시간이 지났거나 이미 사용되었습니다. 처음부터 다시 진행해 주세요."),
+    INVALID_ACCOUNT_INFO(HttpStatus.BAD_REQUEST, "INVALID_ACCOUNT_INFO", "이메일 또는 닉네임이 일치하지 않습니다."),
     SELF_FOLLOW(HttpStatus.BAD_REQUEST, "SELF_FOLLOW", "자기 자신을 팔로우할 수 없습니다."),
     TOO_MANY_IDS(HttpStatus.BAD_REQUEST, "TOO_MANY_IDS", "한 번에 최대 100명까지 조회할 수 있습니다."),
     INVALID_NICKNAME(HttpStatus.BAD_REQUEST, "INVALID_NICKNAME", "닉네임은 공백 없이 1~50자여야 합니다."),
@@ -40,6 +42,9 @@ public enum ErrorCode {
     DUPLICATE_RESOURCE(HttpStatus.CONFLICT, "DUPLICATE_RESOURCE", "이미 존재하는 데이터입니다."),
     DUPLICATE_HANDLE(HttpStatus.CONFLICT, "DUPLICATE_HANDLE", "이미 존재하는 핸들입니다."),
     LOCK_CONFLICT(HttpStatus.CONFLICT, "LOCK_CONFLICT", "다른 요청과 충돌했습니다. 잠시 후 다시 시도해 주세요."),
+
+    // 429 TOO MANY REQUESTS
+    TOO_MANY_RESET_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_RESET_ATTEMPTS", "시도 횟수를 초과했습니다. 15분 뒤에 다시 시도해 주세요."),
 
     // 500 INTERNAL SERVER ERROR
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "서버 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."),

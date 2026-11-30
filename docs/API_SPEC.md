@@ -204,8 +204,8 @@
 | ✅ | POST | `/users/logout` | - | 쿠키 삭제 |
 | ✅ | POST | `/users/find-id` | - | 닉네임으로 이메일 찾기 |
 | ✅ | PATCH | `/users/password` | 필요 | 비밀번호 변경 |
-| 📝 | POST | `/users/password-reset` | - | 재설정 메일 요청 |
-| 📝 | POST | `/users/password-reset/confirm` | - | 토큰으로 새 비밀번호 설정 |
+| ✅ | POST | `/users/password-reset` | - | 이메일 + 닉네임 확인 → 일회용 토큰 |
+| ✅ | POST | `/users/password-reset/confirm` | - | 토큰으로 새 비밀번호 설정 |
 
 ### 3.1 로그인 `POST /users/login`
 
@@ -255,13 +255,24 @@
 
 응답 `200`, 본문 없음. 에러: `400 INVALID_CURRENT_PASSWORD`, `401`.
 
-### 3.5 비밀번호 재설정 📝
+### 3.5 비밀번호 재설정 ✅ (2026-11-30, 메일 없이)
 
-1. `POST /users/password-reset` `{ "email" }` → 항상 `204` (가입 여부를 노출하지 않음).
-2. 서버는 일회용 토큰을 만들어 **해시만** 저장하고(유효 15분), 링크 `/password-reset/confirm#token=...` 를 메일로 보낸다(개발: Mailpit).
+2026-11-30 결정: 메일 인증은 쓰지 않는다. 이메일 + 닉네임으로 본인 확인 후 바로 새 비밀번호 화면으로 보낸다.
+
+1. `POST /users/password-reset` `{ "email", "nickname" }` → `200 { "token" }` (일회용, 15분).
+   에러: `400 INVALID_ACCOUNT_INFO` (어느 쪽이 틀렸는지 알려 주지 않음), `429 TOO_MANY_RESET_ATTEMPTS` (이메일당 15분에 5번 초과)
+2. 프론트는 `/password-reset/confirm#token=...` 으로 이동한다. 그 화면은 토큰을 읽자마자 주소창에서 지운다.
 3. `POST /users/password-reset/confirm` `{ "token", "newPassword" }` → `204`. 만료·사용된 토큰은 `400 INVALID_RESET_TOKEN`.
 
-프론트 화면은 구현되어 있다.
+구현 (`auth.reset` 패키지)
+
+| 항목 | 내용 |
+|---|---|
+| 토큰 저장 | Redis `pwreset:token:{sha256}` → userId (TTL 15분), 꺼내면서 지움(GETDEL) → 한 번만 사용 |
+| 이전 토큰 | 다시 확인받으면 `pwreset:user:{userId}` 로 찾아 옛 토큰을 지운다. 가장 최근 것만 유효 |
+| 맞히기 방지 | `pwreset:attempt:{sha256(email)}` INCR, 15분에 5번. 맞든 틀리든 센다 |
+| 두 단계로 나눈 이유 | 나중에 메일·문자 인증으로 바꿀 때 1단계만 바꾸면 된다 |
+| ⚠ 한계 | 닉네임은 공개 정보라 **남의 이메일을 아는 사람은 비밀번호를 바꿀 수 있다**. 배포 전에는 1단계를 메일/문자 인증으로 바꿔야 한다. 이미 발급된 JWT 는 재설정 후에도 만료 전까지 유효 (§4.4). Redis 가 죽으면 재설정 불가 |
 
 ---
 

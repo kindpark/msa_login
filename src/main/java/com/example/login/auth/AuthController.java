@@ -2,6 +2,10 @@ package com.example.login.auth;
 
 import com.example.login.auth.find.FindIdRequestDto;
 import com.example.login.auth.find.FindIdResponseDto;
+import com.example.login.auth.reset.PasswordResetConfirmDto;
+import com.example.login.auth.reset.PasswordResetRequestDto;
+import com.example.login.auth.reset.PasswordResetResponseDto;
+import com.example.login.auth.reset.PasswordResetService;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
 import com.example.login.security.JwtUtil;
 import com.example.login.security.TokenCookieProvider;
@@ -23,6 +27,7 @@ import java.util.List;
 public class AuthController {
 
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
     private final JwtUtil jwtUtil;
     private final TokenCookieProvider tokenCookieProvider;
     @PostMapping("/login")
@@ -53,15 +58,20 @@ public class AuthController {
         return ResponseEntity.ok(
                 new FindIdResponseDto(emails));
     }
-/*
-    // 비밀번호 재설정
-    @PostMapping("/find-password")
-    public ResponseEntity<FindPasswordResponseDto> resetPassword(@RequestBody FindPasswordRequestDto requestDto) {
-        String tempPassword = authService.resetPassword(requestDto.getEmail(), requestDto.getNickname());
-        return ResponseEntity.ok(new FindPasswordResponseDto(tempPassword));
+    // 비밀번호 재설정 1단계: 이메일 + 닉네임으로 본인 확인 → 일회용 토큰 (API_SPEC §3.5)
+    // 틀리면 400 INVALID_ACCOUNT_INFO, 이메일당 15분에 5번 넘으면 429 TOO_MANY_RESET_ATTEMPTS
+    @PostMapping("/password-reset")
+    public ResponseEntity<PasswordResetResponseDto> requestPasswordReset(@Valid @RequestBody PasswordResetRequestDto requestDto) {
+        String token = passwordResetService.request(requestDto.getEmail(), requestDto.getNickname());
+        return ResponseEntity.ok(new PasswordResetResponseDto(token));
     }
 
- */
+    // 2단계: 토큰으로 새 비밀번호 설정. 만료·사용된 토큰은 400 INVALID_RESET_TOKEN
+    @PostMapping("/password-reset/confirm")
+    public ResponseEntity<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmDto requestDto) {
+        passwordResetService.confirm(requestDto.getToken(), requestDto.getNewPassword());
+        return ResponseEntity.noContent().build();
+    }
     //비번 직접 변경
     @PatchMapping("/password")
     public ResponseEntity<Void> updatePassword(

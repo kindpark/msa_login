@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -30,16 +29,6 @@ public class AuthService {
                 .map(u->maskEmail(u.getEmail())).toList();
     }
 
-    // 비밀번호 재설정 (임시 비밀번호 생성)
-    @Transactional
-    public String resetPassword(String email, String nickname) {
-        Users user = authRepository.findByEmailAndNickname(email, nickname)
-                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-
-        String tempPassword = UUID.randomUUID().toString().substring(0, 8);
-        user.changePassword(passwordEncoder.encode(tempPassword));
-        return tempPassword;
-    }
     // 비밀번호 직접 변경 (마이페이지용)
     @Transactional
     public void updatePassword(Long userId, UpdatePasswordRequestDto dto) {
