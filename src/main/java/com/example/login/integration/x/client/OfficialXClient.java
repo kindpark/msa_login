@@ -43,8 +43,8 @@ public class OfficialXClient implements XTimelineClient{
             XTokenClient xTokenClient
     ){
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
-        requestFactory.setConnectTimeout(Duration.ofSeconds(1));
-        requestFactory.setReadTimeout(Duration.ofSeconds(2));
+        requestFactory.setConnectTimeout(Duration.ofSeconds(3));
+        requestFactory.setReadTimeout(Duration.ofSeconds(5));
         this.externalAccountRepository = externalAccountRepository;
         this.tokenCipher = tokenCipher;
         this.xAccountService = xAccountService;
