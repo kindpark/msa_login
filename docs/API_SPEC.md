@@ -2,10 +2,10 @@
 
 | 항목 | 내용                                                                   |
 |---|----------------------------------------------------------------------|
-| 문서 버전 | v0.4 (2026-11-18)                                                    |
+| 문서 버전 | v0.5 (2026-11-30)                                                    |
 | 대상 | Spring Boot 백엔드 (`com.example.login`), Vue 프론트엔드                     |
-| 현재 구조 | 모듈러 모놀리스 (단일 서버 `:8081`, MySQL `user_db`)                            |
-| 목표 구조 | user-service / post-feed-service / notification-service(Spring) 로 분리 |
+| 현재 구조 | MSA 분리 완료 (2026-11-23): user-service `:8081`, post-feed-service `:8082`, notification-service `:8084`, nginx 게이트웨이 `:80`. DB 는 user-db(`user_db`, `notification_db`) 와 post-db(`post_db`) |
+| 이전 구조 | 모듈러 모놀리스 (단일 서버 `:8081`, MySQL `user_db`) → 위 세 서비스로 분리 |
 
 **상태 표기**
 
@@ -52,16 +52,17 @@
   - [6.9 이미지 업로드](#69-이미지-업로드--post-images)
   - [6.10 인용 재게시](#610-인용-재게시--post-postspostidquotes)
 - [7. 피드 (Feed)](#7-피드-feed-)
-  - [7.1 요구사항](#71-요구사항)
-  - [7.2 Redis 자료구조](#72-redis-자료구조)
-  - [7.3 쓰기 (fan-out)](#73-쓰기-fan-out)
+  - [7.0 지금 방식: pull + 캐시](#70-지금-방식-pull--캐시-)
+  - [7.1 요구사항 (push 안)](#71-요구사항-push-안-채택-안-함)
+  - [7.2 Redis 자료구조 (push 안)](#72-redis-자료구조-push-안-채택-안-함)
+  - [7.3 쓰기 (fan-out) (push 안)](#73-쓰기-fan-out-push-안-채택-안-함)
   - [7.4 팔로우 관계 얻기 (서비스 경계)](#74-팔로우-관계-얻기-서비스-경계)
-  - [7.5 읽기](#75-읽기-get-feedscursorsize)
+  - [7.5 읽기 (push 안)](#75-읽기-get-feedscursorsize-push-안-채택-안-함)
 - [8. 프로필](#8-프로필-)
   - [8.1 화면 구성](#81-화면-구성)
   - [8.2 탭 규칙](#82-탭-규칙)
   - [8.3 API](#83-api)
-- [9. 이벤트 (RabbitMQ 대비)](#9-이벤트-rabbitmq-대비-)
+- [9. 이벤트 (RabbitMQ)](#9-이벤트-rabbitmq-)
   - [9.1 메시지 브로커](#91-메시지-브로커-)
   - [9.2 이벤트 메시지 형식](#92-이벤트-메시지-형식-)
   - [9.3 Outbox (이벤트 유실 방지)](#93-outbox-이벤트-유실-방지-)
@@ -156,7 +157,7 @@
 | 409 | `LOCK_CONFLICT` | 락 충돌: 데드락(MySQL 1213), 락 대기 시간 초과(1205). 롤백됐으므로 다시 시도하면 된다 (§2.5) |
 | 500 | `INTERNAL_ERROR` | 그 외 (서버 로그에만 상세 기록) |
 
-📝 추가 예정: `DUPLICATE_HANDLE`(409), `INVALID_CURSOR`(400).
+✅ `DUPLICATE_HANDLE`(409) 추가됨. 📝 추가 예정: `INVALID_CURSOR`(400).
 
 ### 2.4 커서 페이지네이션
 
@@ -177,7 +178,7 @@
 - 서버는 `size + 1` 개를 조회해 다음 페이지가 있는지 판단하고, 넘친 1개는 버린다(COUNT 쿼리 불필요).
 - 커서 값은 정렬 기준 컬럼(보통 `id`)의 마지막 값이다.
 
-### 2.5 동시성 규칙 📝
+### 2.5 동시성 규칙 ✅
 
 같은 글에 좋아요·재게시가 동시에 몰리거나, 같은 사용자가 여러 탭에서 동시에 눌러도 기록과 카운트가 어긋나지 않게 한다 (2026-11-19 결정: **DB 비관적 락**).
 
@@ -283,9 +284,9 @@
 | ✅ | POST | `/users/signup` | - | 회원가입 |
 | ✅ | GET | `/users/me` | 필요 | 내 정보 (로그인 상태 복원용) |
 | ✅ | GET | `/users?ids=1,2,3` | 필요 | 공개 정보 일괄 조회 |
-| 📝 | GET | `/users/{userId}/profile` | 필요 | 프로필 헤더 (§8) |
-| 📝 | PATCH | `/users/me` | 필요 | 프로필 수정 (§8) |
-| 📝 | DELETE | `/users/me` | 필요 | 회원 탈퇴 (§4.4) |
+| ✅ | GET | `/users/{userId}/profile` | 필요 | 프로필 헤더 (§8) |
+| ✅ | PATCH | `/users/me` | 필요 | 프로필 수정 (§8) |
+| ✅ | DELETE | `/users/me` | 필요 | 회원 탈퇴 (§4.4) |
 
 ### 4.1 회원가입 `POST /users/signup`
 
@@ -298,11 +299,11 @@
 | email | 필수, 이메일 형식, 100자 이하, 중복 불가 |
 | password | 필수, 8~72자 (BCrypt 한계 72바이트) |
 | nickname | 필수, 50자 이하 |
-| handle | 📝 필수, 4~15자, 영문 소문자·숫자·`_`, 첫 글자는 영문 (`^[a-z][a-z0-9_]{3,14}$`), 중복 불가. 대문자는 프론트가 소문자로 바꿔 보낸다 |
+| handle | 필수, 4~15자, 영문 소문자·숫자·`_`, 첫 글자는 영문 (`^[a-z][a-z0-9_]{3,14}$`), 중복 불가. 대문자는 프론트가 소문자로 바꿔 보낸다 |
 
 응답 `200` 문자열 `"회원가입 완료"` (🚧 §10: `201` + `{ "id" }` 로 변경 권장)
 
-에러: `400 VALIDATION_ERROR`, `409 DUPLICATE_EMAIL`, 📝 `409 DUPLICATE_HANDLE`
+에러: `400 VALIDATION_ERROR`, `409 DUPLICATE_EMAIL`, `409 DUPLICATE_HANDLE`
 
 ### 4.2 내 정보 `GET /users/me`
 
@@ -319,7 +320,7 @@
 [ { "id": 1, "nickname": "tester", "profileImageUrl": null, "bio": null } ]
 ```
 
-### 4.4 회원 탈퇴 📝 `DELETE /users/me`
+### 4.4 회원 탈퇴 ✅ `DELETE /users/me`
 
 요청 (쿠키만 탈취당해도 계정이 지워지지 않게 비밀번호를 다시 받는다)
 
@@ -377,8 +378,8 @@
 |---|---|---|---|---|
 | ✅ | POST | `/follows/{targetUserId}` | 필요 | 팔로우 토글 |
 | ✅ | GET | `/follows/followings` | 필요 | 내가 팔로우한 id 목록 |
-| 📝 | GET | `/users/{userId}/followers` | 필요 | 팔로워 목록 (공개, 커서) |
-| 📝 | GET | `/users/me/followings` | 필요 | 팔로잉 목록 (본인만, 커서) |
+| ✅ | GET | `/users/{userId}/followers` | 필요 | 팔로워 목록 (공개, 커서) |
+| ✅ | GET | `/users/me/followings` | 필요 | 팔로잉 목록 (본인만, 커서) |
 
 ### 5.1 팔로우 토글 `POST /follows/{targetUserId}`
 
@@ -389,7 +390,7 @@
 
 에러: `400 SELF_FOLLOW`, `404 USER_NOT_FOUND`
 
-📝 피드 연동: 팔로우·언팔로우 시 이벤트 발행 (§7.3).
+✅ 팔로우 시 `follow.created` 발행 (알림용, 언팔로우는 발행 안 함). 피드는 캐시가 만료되면(60초) 팔로우 목록으로 다시 만들므로 팔로우 이벤트가 필요 없다 (§7.0).
 
 ### 5.2 팔로잉 id 목록 `GET /follows/followings`
 
@@ -418,8 +419,8 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 | ✅ | POST | `/posts/{postId}/replies` | 필요 | 답글 작성 |
 | ✅ | GET | `/posts/{postId}/replies` | 필요 | 답글 목록 (커서) |
 | ✅ | POST | `/posts/{postId}/likes` | 필요 | 좋아요 토글 |
-| 📝 | POST | `/posts/{postId}/reposts` | 필요 | 재게시 토글 (§6.8) |
-| 📝 | POST | `/posts/{postId}/quotes` | 필요 | 인용 재게시 작성 (§6.10) |
+| ✅ | POST | `/posts/{postId}/reposts` | 필요 | 재게시 토글 (§6.8) |
+| ✅ | POST | `/posts/{postId}/quotes` | 필요 | 인용 재게시 작성 (§6.10) |
 | 🚧 | GET | `/posts/me` | 필요 | 내 글 목록 → 프로필 탭(§8)으로 대체 |
 | 🚧 | GET | `/posts/all` | 필요 | 전체 글 (개발용) → 피드(§7)로 대체 |
 
@@ -443,10 +444,10 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 |---|---|
 | parentId | 원글이면 `null`, 답글이면 부모 글 id |
 | commentCount | **직접** 달린 답글 수 |
-| liked | 요청한 사용자가 좋아요 했는지. 🚧 아직 응답에 없음 (§10) |
-| repostCount, reposted | 📝 재게시 수, 요청한 사용자가 재게시했는지. `liked` 와 같은 방식(left join + projection)으로 채운다 (§6.8) |
-| quoteId, quotedPost, quoteCount | 📝 인용 재게시 (§6.10) |
-| imageUrls | 📝 이미지 주소 목록 (0~4장, 올린 순서). `imageUrl` 은 첫 장과 같다 (§6.11) |
+| liked | 요청한 사용자가 좋아요 했는지 |
+| repostCount, reposted | 재게시 수, 요청한 사용자가 재게시했는지. `liked` 와 같은 방식(left join + projection)으로 채운다 (§6.8) |
+| quoteId, quotedPost, quoteCount | 인용 재게시 (§6.10). 🚧 `quotedPost` 는 아직 응답에 없다 → 프론트가 `quoteId` 로 따로 불러온다 |
+| imageUrls | 이미지 주소 목록 (0~4장, 올린 순서). `imageUrl` 은 첫 장과 같다 (§6.11) |
 
 `rootId` 는 서버 내부용이라 응답에 넣지 않는다.
 
@@ -459,8 +460,8 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 | 필드 | 규칙 |
 |---|---|
 | content | 필수(공백 불가), **1000자 이하** → `400 VALIDATION_ERROR`. 답글·인용·수정도 같다 |
-| imageUrl | 선택. 📝 `imageUrls` 가 오면 무시한다 |
-| imageUrls | 📝 선택. 최대 4개, 각 255자 이하 (§6.11) |
+| imageUrl | 선택. `imageUrls` 가 오면 무시한다 |
+| imageUrls | 선택. 최대 4개, 각 255자 이하 (§6.11) |
 
 응답 `200` `PostResponse` (🚧 `201` 권장)
 
@@ -501,7 +502,7 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 
 📝 좋아요 누른 사람 목록 `GET /posts/{postId}/likes?cursor=&size=` → `{ "userIds": [...], "nextCursor" }` (부가 기능, 피드 이후).
 
-### 6.8 재게시 토글 📝 `POST /posts/{postId}/reposts`
+### 6.8 재게시 토글 ✅ (1차) `POST /posts/{postId}/reposts`
 
 - 좋아요와 같은 구조. 기록은 `reposts` 테이블, 카운트는 `posts.repost_count`.
 - 인용 재게시(내 글을 덧붙이는 재게시)는 **새 게시글**이라 따로 둔다 → §6.10. `reposts` 테이블에는 본문 컬럼을 넣지 않는다.
@@ -553,7 +554,7 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 - [ ] 삭제된 글 → `404` / 원글 삭제 후 재게시 탭에서 그 항목이 빠진다
 - [ ] 동시에 두 번 누르기 → 행 1개, 카운트 1
 
-### 6.9 이미지 업로드 📝 `POST /images`
+### 6.9 이미지 업로드 ✅ `POST /images`
 
 글쓰기 창에서 내 컴퓨터의 이미지를 끌어다 놓거나 붙여넣으면 프론트가 이 API 로 올리고, 받은 `url` 을 게시글 `imageUrl` 로 쓴다. (다른 웹페이지의 이미지를 끌어다 놓으면 업로드 없이 그 주소를 그대로 쓴다)
 
@@ -570,7 +571,7 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 - 저장 위치는 처음에는 서버 로컬 폴더, 서비스를 나누면 객체 저장소(S3 등)로 옮긴다. 응답이 주소만 주므로 프론트는 바뀌지 않는다.
 - `url` 을 `/api/v1/...` 아래로 두면 개발(Vite 프록시)과 배포(게이트웨이) 모두 같은 출처라 추가 설정이 필요 없다.
 
-### 6.10 인용 재게시 📝 `POST /posts/{postId}/quotes`
+### 6.10 인용 재게시 ✅ `POST /posts/{postId}/quotes`
 
 다른 글을 첨부해서 내 글을 쓰는 것. 일반 재게시(§6.8)와 달리 **인용은 새 게시글**이다. 자기 id, 좋아요, 답글을 가지므로 `reposts` 가 아니라 `posts` 에 저장한다.
 
@@ -588,7 +589,7 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 - 서버 처리: 인용할 글 존재 확인(없거나 삭제됐으면 404) → `quoteId = postId`, `parentId = null` → 인용할 글 `quoteCount + 1` → 저장. **답글 작성(§6.5)과 같은 흐름**이다.
 - 응답 `200` `PostResponse` (새 글, `quoteId = postId`). 에러: `404 POST_NOT_FOUND`, `400 VALIDATION_ERROR`
 
-### 6.11 이미지 여러 장 📝 (2026-11-23)
+### 6.11 이미지 여러 장 ✅ (2026-11-23)
 
 한 글에 이미지를 **최대 4장**(X 와 같음) 붙인다. 업로드 API(§6.9)는 그대로 한 번에 한 장이고, 프론트가 장마다 따로 올려 받은 주소들을 `imageUrls` 로 보낸다.
 
@@ -645,9 +646,27 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 
 ---
 
-## 7. 피드 (Feed) 📝
+## 7. 피드 (Feed) ✅
 
-### 7.1 요구사항
+> **결정 (2026-11-30): 피드는 지금 방식(pull + Redis 캐시)을 정식으로 쓴다.** 아래 7.1~7.3·7.5 의 push(fan-out) 설계는 채택하지 않은 안으로 참고용으로 남긴다. 7.4 `FollowReader` 는 지금 방식에서도 쓴다.
+
+### 7.0 지금 방식: pull + 캐시 ✅
+
+| 항목 | 내용 |
+|---|---|
+| API | `GET /feeds?cursor=&size=` → `{ "posts": [PostResponse...], "nextCursor": 25 }` (§6.6 답글 목록과 같은 모양). `size` 기본 10, 1~50 |
+| 담는 것 | 팔로우한 사람 + 나의 **원글**(`parent_id IS NULL`), 최신순. 답글·좋아요 항목은 넣지 않는다 |
+| 캐시 | Redis Sorted Set `feed:{userId}` (member·score = 글 id) + 준비 표시 `feed:ready:{userId}` (TTL `feed.cache-ttl-seconds`, 기본 60초). ZSet 은 준비 표시보다 60초 더 산다 |
+| 다시 채우기 | 준비 표시가 없으면 `FollowReader.followingIds` + 나 → 최근 원글 id `feed.cache-size`(기본 200)개를 DB 에서 읽어 ZSet 을 새로 만든다 |
+| 읽기 | `cursor` 보다 작은 score 를 최신순으로 `size+1` 개 → 글 조회(삭제된 글은 빠짐) → `liked`·`reposted` IN 쿼리 → `nextCursor` = 마지막 글 id |
+| 반영 시점 | 내가 글·인용을 쓰면 커밋 후 **내** 피드 캐시만 비운다. 팔로워 피드에는 캐시가 만료되는 **최대 60초 뒤** 보인다. 팔로우·언팔로우도 같다 |
+| Redis 장애 | 캐시를 비우지 못해도 글 저장은 롤백하지 않는다 (커밋 후 처리) |
+
+**push 를 쓰지 않는 이유**: 이 규모에서는 60초 지연이 문제가 되지 않고, 팔로우·언팔로우·삭제 때마다 팔로워 피드를 고칠 필요가 없어 단순하다. 캐시는 언제든 DB 로 다시 만들 수 있다.
+
+**다음 할 일 (📝)**: 재게시 항목. 원글 항목과 재게시 항목을 **둘 다** 둔다(2026-11-30 결정). member 를 "글 + 누가" 로, score·커서를 "언제" 로 바꿔야 한다. 응답 `PostResponse` 에 `repostedBy` 추가.
+
+### 7.1 요구사항 (push 안, 채택 안 함)
 
 타임라인에서 **팔로우한 사람과 나의 활동**을 최신순으로 보여준다.
 
@@ -671,7 +690,7 @@ X 방식을 따른다. **답글도 게시글**이며, `parentId` 로 관계를 �
 | 팔로우 | 그 사람의 최근 원글 20개를 내 피드에 채운다 (미결 → §11) |
 | 삭제된 글 | 피드 항목은 남겨 두고, **읽을 때** 글 조회에서 빠지면 건너뛴다 |
 
-### 7.2 Redis 자료구조
+### 7.2 Redis 자료구조 (push 안, 채택 안 함)
 
 ```
 feed:seq                 INCR 로 만드는 전역 순번 (피드 항목의 정렬 기준이자 커서)
@@ -689,7 +708,7 @@ feed:{ownerId}           Sorted Set (피드 주인별 1개)
 
 > 처음 설계한 DB `feed` 테이블은 Redis 로 대체되므로 만들지 않는다. 같은 내용을 DB 에 둘 경우의 스키마는 부록 A 참고.
 
-### 7.3 쓰기 (fan-out)
+### 7.3 쓰기 (fan-out) (push 안, 채택 안 함)
 
 활동이 생기면 **트랜잭션 커밋 후** 이벤트를 발행하고, 피드 핸들러가 Redis 를 갱신한다.
 
@@ -726,7 +745,7 @@ public interface FollowReader {
 - 지금: `follow` 패키지가 FollowRepository 로 구현한다. (`findFollowingIds` 는 이미 있음, 팔로워 쪽 쿼리는 추가 필요)
 - MSA 분리 후: user-service 를 HTTP 로 호출하는 구현으로 바꾼다. 피드 코드는 바뀌지 않는다.
 
-### 7.5 읽기 `GET /feeds?cursor=&size=`
+### 7.5 읽기 `GET /feeds?cursor=&size=` (push 안, 채택 안 함)
 
 | 파라미터 | 설명 |
 |---|---|
@@ -765,7 +784,7 @@ public interface FollowReader {
 
 ---
 
-## 8. 프로필 📝
+## 8. 프로필 ✅
 
 ### 8.1 화면 구성
 
@@ -859,7 +878,7 @@ X 와 Threads 를 섞는다.
 
 ---
 
-## 9. 이벤트 (RabbitMQ 대비) 📝
+## 9. 이벤트 (RabbitMQ) ✅
 
 | 이벤트            | 발행 위치 | 필드 | 소비자 |
 |----------------|---|---|---|
@@ -875,7 +894,7 @@ X 와 Threads 를 섞는다.
 - 필드 이름과 모양은 §9.2 봉투를 따른다. 알림 받을 사람의 id(`recipientId`)를 이벤트에 담는다. 알림 서비스는 posts 테이블을 모르기 때문이다.
 - 사실로 발행하지만, 알림 서비스가 걸러낸다.
 
-### 9.1 메시지 브로커 📝
+### 9.1 메시지 브로커 ✅
 
 **RabbitMQ** 로 정했다 (2026-11-17). Spring 은 `spring-boot-starter-amqp` 를 쓰고, `build.gradle` 의 Kafka 의존성은 지운다.
 
@@ -889,7 +908,7 @@ X 와 Threads 를 섞는다.
 | 메시지 | JSON, UTF-8, `content-type: application/json`, persistent |
 | 전달 보장 | **최소 한 번**. 같은 메시지가 두 번 올 수 있으므로 소비자는 `eventId` 로 중복을 거른다 |
 
-### 9.2 이벤트 메시지 형식 📝
+### 9.2 이벤트 메시지 형식 ✅
 
 모든 이벤트가 같은 모양(봉투)을 쓴다. 알림에 필요 없는 필드는 `null` 이다.
 
@@ -931,7 +950,9 @@ X 와 Threads 를 섞는다.
 - `actorId == recipientId`(내 글에 내가 좋아요·답글)여도 **발행한다**. 이벤트는 "일어난 일"이고, 누구에게 알릴지는 알림 서비스가 정한다. 알림 서비스는 `actorId == recipientId` 이면 저장하지 않는다 (셀프 팔로우는 API 에서 막는다).
 - 이름(닉네임)은 이벤트에 넣지 않는다. 닉네임은 바뀔 수 있으므로 프론트가 `GET /users?ids=` 로 그때그때 받는다 (게시글 작성자 이름과 같은 방식).
 
-### 9.3 Outbox (이벤트 유실 방지) 📝
+### 9.3 Outbox (이벤트 유실 방지) 🚧
+
+> **지금 구현**: user-service·post-feed 둘 다 `outbox` 테이블 + 2초 주기 발송기(publisher confirm, returned 확인)로 동작한다. 🚧 남은 문제: 실패를 종류별로 나누지 않아 RabbitMQ 가 약 20초(2초 × 10번) 넘게 꺼지면 행이 `failed` 가 되고 사람이 되살려야 한다. post-feed 는 시도 횟수 증가가 주석 처리돼 있어 반대로 영원히 재시도한다.
 
 **문제**: 지금은 커밋 후(`AFTER_COMMIT`)에 RabbitMQ 로 보낸다. 커밋과 발행 사이에 서버가 죽거나 RabbitMQ 가 꺼져 있으면 이벤트가 사라진다 (2026-11-19 동시성 테스트 로그의 "rabbitmq 이벤트 발행 실패"). 알림 하나는 작은 손실이지만, **`user.deleted` 가 사라지면 탈퇴자의 좋아요·재게시가 남의 글 숫자에 영원히 남는다** (§4.4). 모놀리스 안의 `UserDeletedListener` 도 메모리 이벤트라 커밋 직후 재시작되면 같은 일이 생긴다.
 
@@ -969,7 +990,9 @@ X 와 Threads 를 섞는다.
 | posts | id, user_id, parent_id, root_id, content, image_url, like_count, comment_count, is_deleted, created_at, updated_at | 📝 아래 인덱스 추가 |
 | post_likes | id, post_id, user_id, liked_at | (post_id, user_id) unique |
 
-### 10.2 추가할 것 📝
+### 10.2 추가할 것 🚧
+
+✅ 반영됨: `content` 1000자, `repost_count`, `reposts`, 인용 컬럼, `handle`·`banner_image_url`, `post_images`. 📝 남음: posts 인덱스 `(parent_id, id)`·`(user_id, id)`, post_likes 인덱스 `(post_id, id)`.
 
 | 대상 | 내용 | 용도 |
 |---|---|---|
@@ -989,7 +1012,7 @@ X 와 Threads 를 섞는다.
 
 | 위치 | 내용 |
 |---|---|
-| PostResponse | `liked` 필드 없음. 답글 목록·상세·피드에서 IN 쿼리로 채운다 |
+| PostResponse | ✅ `liked` 는 IN 쿼리로 채워 응답에 있다. 🚧 `quotedPost` 는 아직 없다 (§6.10) |
 | `GET /posts/{postId}/likes` | 경로 변수 이름 불일치, `List<Long>` 파생 쿼리 → 주석 처리 후 6.7 형태로 재구현 |
 | `PostRequestDto` | `content` 에 `@NotBlank` 가 있어도 `POST /posts` 에 `@Valid` 가 없다 |
 | 응답 코드 | 생성 `201`, 삭제 `204` 로 정리 권장 (프론트는 2xx 모두 성공 처리) |
@@ -1045,7 +1068,7 @@ X 와 Threads 를 섞는다.
 
 ---
 
-## 13. 알림 서비스 (notification-service) 📝
+## 13. 알림 서비스 (notification-service) ✅
 
 별도 Spring Boot 프로젝트 (포트 `8084`, DB `notification_db`). 처음에는 .NET 으로 만들었고 Java 로 다시 만들기로 했다 (2026-11-17). 아래 API·이벤트 계약은 언어와 상관없이 같다.
 
@@ -1108,7 +1131,7 @@ data: {"id":42,"type":"reply.created","actorId":7,"postId":120,"createdAt":"2026
 
 ---
 
-## 14. 외부 피드: X 홈 타임라인 📝
+## 14. 외부 피드: X 홈 타임라인 ✅
 
 사용자가 X 계정을 연결하면, 우리 앱 안에서 **그 사람의 X 홈 타임라인**(X 에서 팔로우한 사람들의 글, 최신순)을 본다. 읽기만 한다 (X 에 글쓰기는 범위 밖). 플랫폼 선택: X (2026-11-21 결정. 비교한 후보: Bluesky·Mastodon 은 무료, Threads 는 홈 피드 API 없음).
 
