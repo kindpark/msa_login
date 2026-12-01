@@ -21,4 +21,3 @@ jobs:
           RABBITMQ_PASSWORD: ci-test-db-password
           JWT_SECRET: q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1
           DB_PASSWORD: db-password
-          X_CLIENT_SECRET:
