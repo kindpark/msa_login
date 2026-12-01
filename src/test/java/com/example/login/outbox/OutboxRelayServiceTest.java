@@ -1,6 +1,5 @@
 package com.example.login.outbox;
 
-import com.example.login.config.RabbitMQConfig;
 import com.example.login.event.EventMessage;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -9,7 +8,6 @@ import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.AmqpConnectException;
-import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
@@ -17,6 +15,9 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 
@@ -147,5 +148,94 @@ class OutboxRelayServiceTest {
 
         // then: 반송은 영구 실패 → failed
         assertThat(row.getStatus()).isEqualTo("failed");
+    }
+
+    @Test
+    void 모르는_예외는_일시_실패로_보고_pending_을_유지한다() {
+        // 영구 실패는 확실히 아는 것(JSON 깨짐, 반송)만. 나머지는 전부 일시 실패 (2026-12-01 결정).
+        // 브로커 재시작 중에는 연결 실패가 아닌 다른 AmqpException 이 날 수 있는데,
+        // 그걸 영구로 보내면 과제 1 에서 막은 "유실" 이 다른 길로 다시 생긴다
+        Outbox row = new Outbox(
+                "1",
+                "like.created",
+                objectMapper.writeValueAsString(EventMessage.ofPostLike(1L, 1L, 2L)));
+        ReflectionTestUtils.setField(row, "id", 1L);
+        when(outboxRepository.findTop100ByStatusOrderByIdAsc("pending"))
+                .thenReturn(List.of(row));
+        doThrow(new IllegalStateException("예상 못 한 오류"))
+                .when(rabbitTemplate).convertAndSend(anyString(),
+                        anyString(), any(Object.class), any(CorrelationData.class));
+
+        for (int i = 0; i < 15; i++) {
+            relayService.processPendingEvents();
+        }
+
+        assertThat(row.getStatus()).isEqualTo("pending");
+        assertThat(row.getAttempts()).isEqualTo(15);
+    }
+
+    @Test
+    void nack_은_일시_실패로_보고_pending_을_유지한다() {
+        // nack = 브로커가 지금은 못 받는다(자원 부족 등). 브로커가 회복되면 보낼 수 있으므로 일시 실패
+        Outbox row = new Outbox(
+                "1",
+                "like.created",
+                objectMapper.writeValueAsString(EventMessage.ofPostLike(1L, 1L, 2L)));
+        ReflectionTestUtils.setField(row, "id", 1L);
+        when(outboxRepository.findTop100ByStatusOrderByIdAsc("pending"))
+                .thenReturn(List.of(row));
+        // returned 테스트와 같은 방식. 반송 표시 없이 confirm 만 nack(false) 으로 완료한다
+        doAnswer(invocation -> {
+            CorrelationData cd = invocation.getArgument(3);
+            cd.getFuture().complete(new CorrelationData.Confirm(false, "test nack"));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(anyString(),
+                anyString(), any(Object.class), any(CorrelationData.class));
+
+        for (int i = 0; i < 15; i++) {
+            relayService.processPendingEvents();
+        }
+
+        assertThat(row.getStatus()).isEqualTo("pending");
+    }
+
+    @Test
+    void 오래_끊기면_경고는_한_번만_복구되면_해제() {
+        // 발송기 전체의 상태(마지막 성공 시각, 경고했는지)를 본다. 시각은 Clock 으로 움직인다
+        Outbox row = new Outbox(
+                "1",
+                "like.created",
+                objectMapper.writeValueAsString(EventMessage.ofPostLike(1L, 1L, 2L)));
+        ReflectionTestUtils.setField(row, "id", 1L);
+        when(outboxRepository.findTop100ByStatusOrderByIdAsc("pending"))
+                .thenReturn(List.of(row));
+        doThrow(new AmqpConnectException(new java.net.ConnectException()))
+                .when(rabbitTemplate).convertAndSend(anyString(),
+                        anyString(), any(Object.class), any(CorrelationData.class));
+        Instant start = Instant.parse("2026-12-01T00:00:00Z");
+
+        // 끊긴 지 얼마 안 됨 → 경고 없음
+        relayService.clock = Clock.fixed(start, ZoneOffset.UTC);
+        relayService.processPendingEvents();
+        assertThat(relayService.isOutageWarned()).isFalse();
+
+        // 기준(1분)을 넘김 → 경고. 그 뒤로 계속 실패해도 경고 상태는 그대로 (다시 찍지 않는다)
+        relayService.clock = Clock.fixed(start.plus(OutboxRelayService.OUTAGE_WARN_AFTER).plusSeconds(1), ZoneOffset.UTC);
+        relayService.processPendingEvents();
+        assertThat(relayService.isOutageWarned()).isTrue();
+        relayService.processPendingEvents();
+        assertThat(relayService.isOutageWarned()).isTrue();
+        assertThat(row.getStatus()).isEqualTo("pending");
+
+        // 브로커가 살아나 발송 성공 → 경고 해제, 행은 sent
+        doAnswer(invocation -> {
+            CorrelationData cd = invocation.getArgument(3);
+            cd.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(anyString(),
+                anyString(), any(Object.class), any(CorrelationData.class));
+        relayService.processPendingEvents();
+        assertThat(relayService.isOutageWarned()).isFalse();
+        assertThat(row.getStatus()).isEqualTo("sent");
     }
 }
