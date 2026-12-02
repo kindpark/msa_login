@@ -2,6 +2,7 @@ package com.example.login.integration.x.event;
 
 import com.example.login.config.RabbitMQConfig;
 import com.example.login.event.EventMessage;
+import com.example.login.integration.x.XConnector;
 import com.example.login.integration.x.repository.ExternalAccountRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +25,7 @@ import java.util.Set;
 public class UserDeletedIntegrationListener {
     private final ExternalAccountRepository externalAccountRepository;
     private final StringRedisTemplate redisTemplate;
-
+    private final XConnector xConnector;
     @RabbitListener(queues = RabbitMQConfig.INTEGRATION_USER_DELETED_QUEUE)
     @Transactional
     public void onUserDeleted(EventMessage event) {
@@ -36,10 +37,9 @@ public class UserDeletedIntegrationListener {
 
         log.info("RabbitMQ user.deleted 수신 - 외부 연동 계정 및 캐시 삭제 시작: userId={}, eventId={}",
                 userId, event.getEventId());
-
+        xConnector.revoke(userId);
         // DB에 저장된 외부 계정(X 토큰 포함) 일괄 삭제
         externalAccountRepository.deleteAllByUserId(userId);
-
         // Redis 타임라인 캐시 정리
         evict(userId);
 

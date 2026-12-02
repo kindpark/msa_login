@@ -19,5 +19,9 @@ jobs:
         run: ./gradlew build
         env:
           RABBITMQ_PASSWORD: ci-test-db-password
-          JWT_SECRET: q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1q1
           DB_PASSWORD: db-password
+          # JWT 테스트 전용 EC(P-256) 키 쌍. 운영 키와 다르며 CI 테스트에서만 쓴다.
+          # 이 개인키로 만든 토큰은 운영 공개키로 검증되지 않으므로, 공개 저장소에 있어도 운영 계정을 위조할 수 없다.
+          # 운영 개인키는 절대 여기에 넣지 않는다 (application-secret.properties / 서버 환경변수에만).
+          JWT_PUBLIC_KEY: MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE7lQGK5jH/O5iyz9s+u547EfaJIOU7Mdbh6skB0nAS6D6zNvmSHeN92wzUOMQ6nH/8Ma1/bMnCu6VYmA5hiW3OA==
+          JWT_PRIVATE_KEY: MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgb4gPQybxorZ7aueFSKhXwEGKml1Mp6/IxLFD5CwQbXWhRANCAATuVAYrmMf87mLLP2z67njsR9okg5Tsx1uHqyQHScBLoPrM2+ZId433bDNQ4xDqcf/wxrX9sycK7pViYDmGJbc4

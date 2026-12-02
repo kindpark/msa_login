@@ -6,6 +6,7 @@ import com.example.login.common.ErrorCode;
 import com.example.login.user.entity.Users;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -58,9 +59,14 @@ public class PasswordResetService {
     private final AuthRepository authRepository;
     private final StringRedisTemplate redisTemplate;
     private final PasswordEncoder passwordEncoder;
-
+    @Value("${feature.password-reset.enabled:false}")
+    private boolean passwordResetEnabled;
     /** 본인 확인 후 일회용 토큰을 돌려준다. 이메일·닉네임 중 하나라도 틀리면 같은 에러 (어느 쪽이 틀렸는지 알려 주지 않는다) */
     public String request(String email, String nickname) {
+        // 메일만 알면 계정 탈취가 가능하여 임시 차단
+        if(!passwordResetEnabled ){
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
         checkAttempts(email);
 
         Users user = authRepository.findByEmailAndNickname(email, nickname)
@@ -80,6 +86,8 @@ public class PasswordResetService {
 
         log.info("비밀번호 재설정 토큰 발급: userId={}", userId);
         return token;
+
+
     }
 
     /** 토큰으로 새 비밀번호를 설정한다. 만료·이미 사용·위조된 토큰은 모두 INVALID_RESET_TOKEN */
