@@ -5,6 +5,7 @@ import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
 import com.example.login.security.JwtUtil;
 import com.example.login.user.entity.Users;
+import com.example.login.user.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,9 +19,9 @@ import java.util.List;
 public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AuthRepository authRepository;
-    //토큰 발급을 위한 jwtutil
+    private final RefreshTokenStore refreshTokenStore;
+    private final UsersRepository usersRepository;
     private final JwtUtil jwtUtil;
-
     // 아이디(이메일) 찾기
     //리스트로 받는 이유: 결과가 여러건일 수도 있다. 우리는 이것 중 정확히 하나만 찾는다.
     // 빈 닉네임은 FindIdRequestDto 의 @NotBlank 가 컨트롤러 단계에서 막는다
@@ -63,5 +64,25 @@ public class AuthService {
         }
 
         return user; // 검증 통과 시 유저 객체 반환
+    }
+
+    // 서비스, 토큰 전달용 DTO 만들것
+    @Transactional(readOnly = true)
+    public TokenPair reissue(String rawRefresh){
+        if(rawRefresh == null){
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        Long userId = refreshTokenStore.consume(rawRefresh);
+        if(userId == null){
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        Users user = usersRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+
+        String newToken = jwtUtil.generateToken(userId, user.getNickname(), user.getRole());
+        String newRefreshToken = refreshTokenStore.generate();
+        refreshTokenStore.saveRefreshToken(userId, newRefreshToken);
+
+        return new TokenPair(newToken, newRefreshToken);
     }
 }

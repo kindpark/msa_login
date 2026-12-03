@@ -52,6 +52,7 @@ public class SecurityConfig {
                                         "/api/v1/users/logout",
                                         "/api/v1/users/find-id",
                                         "/api/v1/users/password-reset",
+                                        "/api/v1/users/refresh",
                                         "/api/v1/users/password-reset/confirm").permitAll()
                                 // X 콜백은 로그인 쿠키 없이 온다(SameSite=Strict). 대신 state 와 x_oauth 쿠키로 확인한다.
                                 // 이 주소 하나만 연다. /integrations/** 전체를 열면 안 된다

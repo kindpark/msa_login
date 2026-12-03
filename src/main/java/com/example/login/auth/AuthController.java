@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static com.example.login.security.TokenCookieProvider.REFRESH_TOKEN_COOKIE;
+
 @RestController
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
@@ -29,6 +31,7 @@ public class AuthController {
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
     private final JwtUtil jwtUtil;
+    private final RefreshTokenStore refreshTokenStore;
     private final TokenCookieProvider tokenCookieProvider;
     @PostMapping("/login")
     public ResponseEntity<Void> login(
@@ -39,8 +42,15 @@ public class AuthController {
                         user.getId(),
                         user.getNickname(),
                         user.getRole());
+        String refreshToken = refreshTokenStore.generate();
+        // RTR(토큰 회전) 검증을 위해 DB 또는 Redis에 refreshToken 저장
+        refreshTokenStore.saveRefreshToken(user.getId(), refreshToken);
+
         ResponseCookie cookie = tokenCookieProvider.create(token);
+        ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(refreshToken);
+
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
         return ResponseEntity.ok().build();
     }
     //로그아웃
@@ -79,6 +89,18 @@ public class AuthController {
             @Valid @RequestBody UpdatePasswordRequestDto requestDto) {
 
         authService.updatePassword(userId, requestDto);
+        return ResponseEntity.ok().build();
+    }
+    @PostMapping("/refresh")
+    public ResponseEntity<Void> refreshToken(
+            @CookieValue(name=REFRESH_TOKEN_COOKIE, required = false) String rawRefresh,
+            HttpServletResponse response
+    ){
+        TokenPair tokenPair = authService.reissue(rawRefresh);
+        ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(tokenPair.refreshToken());
+        ResponseCookie accessCookie = tokenCookieProvider.create(tokenPair.accessToken());
+        response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, accessCookie.toString());
         return ResponseEntity.ok().build();
     }
 }

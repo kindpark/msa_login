@@ -1,0 +1,107 @@
+package com.example.login.auth;
+
+import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.RedisOperations;
+import org.springframework.data.redis.core.SessionCallback;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Component;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.List;
+import java.util.Set;
+
+@Component
+@RequiredArgsConstructor
+public class RefreshTokenStore {
+    private final StringRedisTemplate redisTemplate;
+    public static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(14);
+    private static final String PREFIX = "RT:";
+    private static final String USER_SET_PREFIX = "RT:user:";
+    // 스레드 안전, 인스턴스 하나 재사용
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    // 무작위 32바이트(256bit) → Base64Url(패딩 없음, 43자). 쿠키에 그대로 넣어도 안전한 문자만 나옴
+    public String generate() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+    public void saveRefreshToken(Long userId, String refreshToken){
+        String hash = hash(refreshToken);
+        String tokenKey = PREFIX + hash;
+        String userTokenKey = USER_SET_PREFIX + userId;
+        redisTemplate.opsForValue().set(
+                tokenKey,
+                String.valueOf(userId),
+                REFRESH_TOKEN_TTL
+        );
+        redisTemplate.opsForSet().add(userTokenKey, hash);
+        // SET이 성공한 직후 앱이 죽거나 Redis 연결이 끊기면, 토큰 키는 있는데 사용자 Set에는 그 해시가 없는 상태가 됩니다.
+        // 그러면 이 토큰은 정상적으로 쓸 수 있는데 revoke가 찾지 못합니다. 비밀번호를 재설정해도 그 토큰 하나는 TTL(최대 14일)까지 살아남습니다.
+        // MULTI/EXEC 트랜잭션을 거는 방법으로 막습니다.
+        redisTemplate.execute(new SessionCallback<List<Object>>(){
+            @Override
+            @SuppressWarnings("unchecked")
+            public List<Object> execute(RedisOperations operations) throws DataAccessException{
+                operations.multi();
+                operations.opsForValue().set(tokenKey, String.valueOf(userId), REFRESH_TOKEN_TTL);
+                operations.opsForSet().add(userTokenKey, hash);
+                operations.expire(userTokenKey, REFRESH_TOKEN_TTL);
+                return operations.exec();
+            }
+        });
+        redisTemplate.expire(userTokenKey, REFRESH_TOKEN_TTL);
+    }
+    // 토큰 1회성 소모
+    public Long consume(String rawToken){
+        if(rawToken == null || rawToken.isBlank()){
+            return null;
+        }
+        String hash = hash(rawToken);
+        String tokenKey = PREFIX + hash;
+
+        // Redis 6.2+ GETDEL 명령어 실행 (조회와 삭제를 한 번에 처리)
+        String userIdStr = redisTemplate.opsForValue().getAndDelete(tokenKey);
+        if(userIdStr == null){
+            return null;
+        }
+        Long userId = Long.parseLong(userIdStr);
+        redisTemplate.opsForSet().remove(USER_SET_PREFIX + userId, hash);
+        return userId;
+    }
+    // 특정 사용자의 모든 기기의 토큰을 무효화한다.
+    public void revoke(Long userId){
+        String userSetKey = USER_SET_PREFIX + userId;
+        Set<String> hashes = redisTemplate.opsForSet().members(userSetKey);
+        // 해시의 값이 있다면
+        if(hashes != null && !hashes.isEmpty()){
+            //token에 키를 리스트형태로 넣는다.
+            List<String> tokenKeys = hashes.stream()
+                    .map(h-> PREFIX + h)
+                    .toList();
+            // 지운다.
+            redisTemplate.delete(tokenKeys);
+        }
+
+        redisTemplate.delete(userSetKey);
+    }
+
+    /**
+     * SHA-256 + Base64Url (패딩 제거) 해싱
+     */
+    private String hash(String rawToken) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hashedBytes = digest.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(hashedBytes);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
+        }
+    }
+}

@@ -110,8 +110,9 @@ public class XTimelineService {
         try {
             return CompletableFuture
                     .supplyAsync(() -> xTimelineClient.fetchTimeline(userId, cursor, size))
-                    .get(3, TimeUnit.SECONDS); // 3초 타임아웃
+                    .get(16, TimeUnit.SECONDS);
         } catch (TimeoutException e) {
+            log.warn("바깥 타임아웃 userId {}", userId);
             throw new BusinessException(ErrorCode.X_UNAVAILABLE);
         } catch (ExecutionException e) {
             if (e.getCause() instanceof BusinessException xEx) {

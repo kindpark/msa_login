@@ -1,5 +1,6 @@
 package com.example.login.security;
 
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -19,8 +20,6 @@ import java.util.Date;
 
 @Component
 public class JwtUtil {
-        private final long EXPIRATION_TIME = 1000L * 60 * 60 * 2;
-
     @Value("${jwt.public-key}")
     private String publicKeyString;
     @Value("${jwt.private-key}")
@@ -45,7 +44,8 @@ public class JwtUtil {
         //사용자 이메일 주입받아 JWT ACCESS TOKEN 생성
     public String generateToken(Long id, String nickname, String role){
             Date now = new Date();
-            Date validity = new Date(now.getTime() + EXPIRATION_TIME);
+        // Access Token: 30분 (기존 2시간에서 단축 권장)
+        Date validity = new Date(now.getTime() + 1000L * 60 * 30);
 
             return Jwts.builder()
                     .subject(String.valueOf(id))
@@ -56,9 +56,18 @@ public class JwtUtil {
                     .signWith(privateKey)
                     .compact();
     }
-    /**
-     * 토큰에서 사용자 이메일(Subject) 추출
-     */
+    public String refreshToken(Long id){
+        Date now = new Date();
+        // Refresh Token: 14일
+        Date validity = new Date(now.getTime() + 1000L * 60 * 60 * 24 * 14);
+        return Jwts.builder()
+                .subject(String.valueOf(id))
+                .claim("type", "refresh")
+                .issuedAt(now)
+                .expiration(validity)
+                .signWith(privateKey)
+                .compact();
+    }
     public String getEmailFromToken(String token) {
         return Jwts.parser()
                 .verifyWith(publicKey)
@@ -107,7 +116,6 @@ public class JwtUtil {
                 .getPayload()
                 .get("role", String.class);
     }
-
     // PEM 형식 문자열(또는 순수 Base64 문자열)을 byte[]로 디코딩
     private byte[] decodePemToBytes(String keyString) {
         String cleanBase64 = keyString

@@ -3,10 +3,16 @@ package com.example.login;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.context.annotation.Bean;
+import org.springframework.test.context.DynamicPropertyRegistrar;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import org.testcontainers.utility.DockerImageName;
+
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.spec.ECGenParameterSpec;
+import java.util.Base64;
 
 /**
  * 테스트용 컨테이너. @Import 한 테스트가 뜰 때 Docker 로 잠깐 띄우고, 끝나면 지운다.
@@ -39,5 +45,23 @@ public class TestcontainersConfiguration {
     @ServiceConnection(name = "redis")
     GenericContainer<?> redisContainer() {
         return new GenericContainer<>(DockerImageName.parse("redis:7.4")).withExposedPorts(6379);
+    }
+
+    /**
+     * 테스트마다 ES256(P-256) 키쌍을 새로 만들어 jwt.private-key / jwt.public-key 를 덮어쓴다.
+     * 실제 JWT_PRIVATE_KEY 환경변수 없이도 IDE·gradlew·CI 어디서든 컨텍스트가 뜬다.
+     * 공개키도 같이 덮어써야 서명(테스트 개인키)과 검증(공개키)이 짝이 맞는다.
+     */
+    @Bean
+    DynamicPropertyRegistrar jwtTestKeys() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("EC");
+        generator.initialize(new ECGenParameterSpec("secp256r1"));
+        KeyPair keyPair = generator.generateKeyPair();
+        String privateKey = Base64.getEncoder().encodeToString(keyPair.getPrivate().getEncoded()); // PKCS#8
+        String publicKey = Base64.getEncoder().encodeToString(keyPair.getPublic().getEncoded());   // X.509
+        return registry -> {
+            registry.add("jwt.private-key", () -> privateKey);
+            registry.add("jwt.public-key", () -> publicKey);
+        };
     }
 }
