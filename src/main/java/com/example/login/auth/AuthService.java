@@ -41,6 +41,7 @@ public class AuthService {
         }
 
         user.changePassword(passwordEncoder.encode(dto.getNewPassword()));
+        refreshTokenStore.revoke(userId);
     }
     //이메일 마스킹 유틸 메서드
     private String maskEmail(String email) {
@@ -53,6 +54,7 @@ public class AuthService {
     //로그인
     // 이메일이 없는 경우와 비밀번호가 틀린 경우를 같은 에러로 돌려준다.
     // 메시지가 다르면 어떤 이메일이 가입되어 있는지 알아낼 수 있기 때문이다.
+    @Transactional
     public Users login(String email, String password){
         // 1. 이메일 존재 여부 검증
         Users user = authRepository.findByEmail(email)
@@ -65,6 +67,21 @@ public class AuthService {
 
         return user; // 검증 통과 시 유저 객체 반환
     }
+    public TokenPair getTokens(Users user){
+        String token = jwtUtil.generateToken(
+                user.getId(),
+                user.getNickname(),
+                user.getRole());
+        String refreshToken = refreshTokenStore.generate();
+        // RTR(토큰 회전) 검증을 위해 DB 또는 Redis에 refreshToken 저장
+        refreshTokenStore.saveRefreshToken(user.getId(), refreshToken);
+        return new TokenPair(token, refreshToken);
+    }
+    public void logout(String rawRefresh){
+        if(rawRefresh != null){
+            refreshTokenStore.consume(rawRefresh);
+        }
+    }
 
     // 서비스, 토큰 전달용 DTO 만들것
     @Transactional(readOnly = true)
@@ -73,16 +90,19 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         Long userId = refreshTokenStore.consume(rawRefresh);
+        // userId
         if(userId == null){
+            // 이미 소비된 토큰 재사용인지 확인
+            Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
+            if (reusedUserId != null) {
+                // 탈취·재사용 감지: 해당 유저의 모든 활성 토큰 즉시 폐기
+                refreshTokenStore.revoke(reusedUserId);
+            }
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         Users user = usersRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
-        String newToken = jwtUtil.generateToken(userId, user.getNickname(), user.getRole());
-        String newRefreshToken = refreshTokenStore.generate();
-        refreshTokenStore.saveRefreshToken(userId, newRefreshToken);
-
-        return new TokenPair(newToken, newRefreshToken);
+        return getTokens(user);
     }
 }

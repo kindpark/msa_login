@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 @Component
 @RequiredArgsConstructor
@@ -23,6 +24,8 @@ public class RefreshTokenStore {
     public static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(14);
     private static final String PREFIX = "RT:";
     private static final String USER_SET_PREFIX = "RT:user:";
+    private static final String USED_PREFIX = "RT:used:";
+    private static final String GRACE = "RT:grace:";
     // 스레드 안전, 인스턴스 하나 재사용
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -36,12 +39,6 @@ public class RefreshTokenStore {
         String hash = hash(refreshToken);
         String tokenKey = PREFIX + hash;
         String userTokenKey = USER_SET_PREFIX + userId;
-        redisTemplate.opsForValue().set(
-                tokenKey,
-                String.valueOf(userId),
-                REFRESH_TOKEN_TTL
-        );
-        redisTemplate.opsForSet().add(userTokenKey, hash);
         // SET이 성공한 직후 앱이 죽거나 Redis 연결이 끊기면, 토큰 키는 있는데 사용자 Set에는 그 해시가 없는 상태가 됩니다.
         // 그러면 이 토큰은 정상적으로 쓸 수 있는데 revoke가 찾지 못합니다. 비밀번호를 재설정해도 그 토큰 하나는 TTL(최대 14일)까지 살아남습니다.
         // MULTI/EXEC 트랜잭션을 거는 방법으로 막습니다.
@@ -56,7 +53,6 @@ public class RefreshTokenStore {
                 return operations.exec();
             }
         });
-        redisTemplate.expire(userTokenKey, REFRESH_TOKEN_TTL);
     }
     // 토큰 1회성 소모
     public Long consume(String rawToken){
@@ -73,8 +69,22 @@ public class RefreshTokenStore {
         }
         Long userId = Long.parseLong(userIdStr);
         redisTemplate.opsForSet().remove(USER_SET_PREFIX + userId, hash);
+        // 이미 사용된 토큰임을 추적하기 위해 used 해시 -> used를 남긴다
+        redisTemplate.opsForValue().set(USED_PREFIX + hash, userIdStr, REFRESH_TOKEN_TTL);
+
         return userId;
     }
+    // 이미 소비됐으면 해당 유저의 userId 반환
+    public Long findUserId(String raw){
+        // raw가 비었는가, 없는가
+        if(raw == null || raw.isBlank()){
+            return null;
+        }
+        String hash = hash(raw);
+        String userIdStr = redisTemplate.opsForValue().get(USED_PREFIX + hash);
+        return (userIdStr != null) ? Long.parseLong(userIdStr) : null;
+    }
+
     // 특정 사용자의 모든 기기의 토큰을 무효화한다.
     public void revoke(Long userId){
         String userSetKey = USER_SET_PREFIX + userId;

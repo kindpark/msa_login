@@ -8,10 +8,10 @@ import org.springframework.stereotype.Component;
 public class TokenCookieProvider {
     @Value("${cookie.secure:false}")
     private boolean cookieSecure;
-    public static final String TOKEN_COOKIE = "userToken";
-    public static final String REFRESH_TOKEN_COOKIE = "refreshToken";
+    public static final String TOKEN_COOKIE = "user_token";
+    public static final String REFRESH_TOKEN_COOKIE = "refresh_token";
     public ResponseCookie create(String token) {
-        return build(TOKEN_COOKIE, token, 30 * 60);
+        return build(TOKEN_COOKIE, token, 15 * 60);
     }
 
     public ResponseCookie createRefresh(String token) {
@@ -19,6 +19,9 @@ public class TokenCookieProvider {
     }
     public ResponseCookie expire(){
         return build(TOKEN_COOKIE,"", 0);
+    }
+    public ResponseCookie expireRefresh(){
+        return build(REFRESH_TOKEN_COOKIE,"", 0);
     }
 
     private ResponseCookie build(String name, String value, long maxAge) {

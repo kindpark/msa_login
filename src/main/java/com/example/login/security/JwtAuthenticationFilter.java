@@ -6,6 +6,7 @@ import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.antlr.v4.runtime.Token;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -30,7 +31,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             // 요청에서 user_token 쿠키 찾기
             if(request.getCookies() != null){
                 for(Cookie cookie : request.getCookies()){
-                    if("user_token".equals(cookie.getName())){
+                    if(TokenCookieProvider.TOKEN_COOKIE.equals(cookie.getName())){
                         token = cookie.getValue();
                         break;
                     }

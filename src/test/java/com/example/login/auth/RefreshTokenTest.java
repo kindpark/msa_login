@@ -58,14 +58,14 @@ public class RefreshTokenTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isOk())
                 // 쿠키가 아직 구현되지 않았을 때 NPE 대신 명확한 테스트 실패 지점 제공
-                .andExpect(cookie().exists("refreshToken"))
+                .andExpect(cookie().exists("refresh_token"))
                 .andReturn();
     }
 
     // 편의용 쿠키 추출 메서드
     private Cookie extractRefreshCookie(MvcResult result) {
         // when
-        Cookie cookie = result.getResponse().getCookie("refreshToken");
+        Cookie cookie = result.getResponse().getCookie("refresh_token");
         assertThat(cookie).isNotNull();
         return cookie;
     }
@@ -92,7 +92,7 @@ public class RefreshTokenTest {
         MvcResult reissueResult = mockMvc.perform(post("/api/v1/users/refresh")
                         .cookie(cookieA))
                 .andExpect(status().isOk())
-                .andExpect(cookie().exists("refreshToken"))
+                .andExpect(cookie().exists("refresh_token"))
                 .andReturn();
 
         // 새 토큰 발급 및 기존 토큰과 다른 값인지 검증 (로테이션 확인)

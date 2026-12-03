@@ -7,7 +7,6 @@ import com.example.login.auth.reset.PasswordResetRequestDto;
 import com.example.login.auth.reset.PasswordResetResponseDto;
 import com.example.login.auth.reset.PasswordResetService;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
-import com.example.login.security.JwtUtil;
 import com.example.login.security.TokenCookieProvider;
 import com.example.login.user.entity.Users;
 import jakarta.servlet.http.HttpServletResponse;
@@ -27,27 +26,17 @@ import static com.example.login.security.TokenCookieProvider.REFRESH_TOKEN_COOKI
 @RequestMapping("/api/v1/users")
 @RequiredArgsConstructor
 public class AuthController {
-
     private final AuthService authService;
     private final PasswordResetService passwordResetService;
-    private final JwtUtil jwtUtil;
-    private final RefreshTokenStore refreshTokenStore;
     private final TokenCookieProvider tokenCookieProvider;
     @PostMapping("/login")
     public ResponseEntity<Void> login(
             @Valid @RequestBody LoginRequestDto request,
             HttpServletResponse response){
         Users user = authService.login(request.getEmail(), request.getPassword());
-        String token = jwtUtil.generateToken(
-                        user.getId(),
-                        user.getNickname(),
-                        user.getRole());
-        String refreshToken = refreshTokenStore.generate();
-        // RTR(토큰 회전) 검증을 위해 DB 또는 Redis에 refreshToken 저장
-        refreshTokenStore.saveRefreshToken(user.getId(), refreshToken);
-
-        ResponseCookie cookie = tokenCookieProvider.create(token);
-        ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(refreshToken);
+        TokenPair tokenPair = authService.getTokens(user);
+        ResponseCookie cookie = tokenCookieProvider.create(tokenPair.accessToken());
+        ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(tokenPair.refreshToken());
 
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
@@ -55,9 +44,15 @@ public class AuthController {
     }
     //로그아웃
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(HttpServletResponse response){
+    public ResponseEntity<Void> logout(
+            @CookieValue(name=REFRESH_TOKEN_COOKIE, required = false) String rawCookie,
+            HttpServletResponse response){
+        authService.logout(rawCookie);
+
         ResponseCookie cookie = tokenCookieProvider.expire();
+        ResponseCookie refresh = tokenCookieProvider.expireRefresh();
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, refresh.toString());
         return ResponseEntity.ok().build();
     }
     // 아이디(이메일) 찾기

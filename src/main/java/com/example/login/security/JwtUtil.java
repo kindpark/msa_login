@@ -44,8 +44,8 @@ public class JwtUtil {
         //사용자 이메일 주입받아 JWT ACCESS TOKEN 생성
     public String generateToken(Long id, String nickname, String role){
             Date now = new Date();
-        // Access Token: 30분 (기존 2시간에서 단축 권장)
-        Date validity = new Date(now.getTime() + 1000L * 60 * 30);
+        // Access Token: 15분. 만료되면 프론트가 /users/refresh 로 한 번 재발급받는다
+        Date validity = new Date(now.getTime() + 1000L * 60 * 15);
 
             return Jwts.builder()
                     .subject(String.valueOf(id))
@@ -56,6 +56,7 @@ public class JwtUtil {
                     .signWith(privateKey)
                     .compact();
     }
+    /*
     public String refreshToken(Long id){
         Date now = new Date();
         // Refresh Token: 14일
@@ -68,6 +69,7 @@ public class JwtUtil {
                 .signWith(privateKey)
                 .compact();
     }
+     */
     public String getEmailFromToken(String token) {
         return Jwts.parser()
                 .verifyWith(publicKey)
