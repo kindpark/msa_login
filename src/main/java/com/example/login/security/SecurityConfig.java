@@ -1,5 +1,6 @@
 package com.example.login.security;
 
+import com.example.login.auth.TokenVersionStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -24,6 +25,7 @@ import java.util.List;
 public class SecurityConfig {
 
     private final JwtUtil jwtUtil;
+    private final TokenVersionStore tokenVersionStore;
     private final CustomAuthenticationEntryPoint customAuthenticationEntryPoint;
 
     // 1. 비밀번호 암호화에 사용할 BCryptPasswordEncoder Bean 등록 (UserService 필수)
@@ -63,7 +65,7 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
         // 수동 필터 추가 (중복 호출이 일어나지 않도록 여기에만 직접 등록)
-                .addFilterBefore(new JwtAuthenticationFilter(jwtUtil), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new JwtAuthenticationFilter(jwtUtil, tokenVersionStore), UsernamePasswordAuthenticationFilter.class)
 
                 // 토큰 누락 및 유효하지 않은 인증(401 Unauthorized) 예외 처리 핸들러 연동
                 .exceptionHandling(handler -> handler

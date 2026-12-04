@@ -2,6 +2,7 @@ package com.example.login.auth.service;
 
 import com.example.login.auth.AuthRepository;
 import com.example.login.auth.RefreshTokenStore;
+import com.example.login.auth.TokenVersionStore;
 import com.example.login.auth.dto.GraceEntry;
 import com.example.login.auth.dto.TokenPair;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
@@ -26,6 +27,7 @@ public class AuthService {
     private final RefreshTokenStore refreshTokenStore;
     private final UsersRepository usersRepository;
     private final JwtUtil jwtUtil;
+    private final TokenVersionStore tokenVersionStore;
     // 아이디(이메일) 찾기
     //리스트로 받는 이유: 결과가 여러건일 수도 있다. 우리는 이것 중 정확히 하나만 찾는다.
     // 빈 닉네임은 FindIdRequestDto 의 @NotBlank 가 컨트롤러 단계에서 막는다
@@ -118,6 +120,8 @@ public class AuthService {
         return email.substring(0, 3) + "***" + email.substring(atIndex);
     }
     private String createAccess(Users user){
-        return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole());
+        // 지금 버전을 박아 둔다. 나중에 revoke 로 버전이 오르면 이 토큰은 필터에서 거부된다
+        long version = tokenVersionStore.current(user.getId());
+        return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole(), version);
     }
 }

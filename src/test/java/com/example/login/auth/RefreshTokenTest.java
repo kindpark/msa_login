@@ -25,6 +25,8 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.Set;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -160,6 +162,26 @@ public class RefreshTokenTest {
         // 재사용이 아니라서 revoke가 걸리면 안 됨
         assertThat(refresh(cookieA).getResponse().getStatus()).isEqualTo(200);
     }
+    @Test
+    @DisplayName("6번: 비번 변경하면 이미 나간 access 도 401, 새로 로그인한 access 는 200")
+    void accessInvalidatedAfterPasswordChange() throws Exception {
+        Cookie oldAccess = loginAndGetResult(email, password).getResponse().getCookie(TokenCookieProvider.TOKEN_COOKIE);
+        mockMvc.perform(get("/api/v1/users/me").cookie(oldAccess)).andExpect(status().isOk());
+
+        String newPassword = "33333333";
+        mockMvc.perform(patch("/api/v1/users/password").cookie(oldAccess)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentPassword\":\"" + password + "\",\"newPassword\":\"" + newPassword + "\"}"))
+                .andExpect(status().is2xxSuccessful());
+
+        // 서명·만료는 아직 멀쩡하지만 버전이 낮아서 거부
+        mockMvc.perform(get("/api/v1/users/me").cookie(oldAccess)).andExpect(status().isUnauthorized());
+
+        // 같은 초 안에 다시 로그인해도 새 토큰은 새 버전이라 통과
+        Cookie newAccess = loginAndGetResult(email, newPassword).getResponse().getCookie(TokenCookieProvider.TOKEN_COOKIE);
+        mockMvc.perform(get("/api/v1/users/me").cookie(newAccess)).andExpect(status().isOk());
+    }
+
     @Test
     @Disabled("password-reset 플래그 켜진 뒤")
     void passwordRefactorTest(){}

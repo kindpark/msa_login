@@ -21,6 +21,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class RefreshTokenStore {
     private final StringRedisTemplate redisTemplate;
+    private final TokenVersionStore tokenVersionStore;
     public static final Duration REFRESH_TOKEN_TTL = Duration.ofDays(14);
     private static final String PREFIX = "RT:";
     private static final String USER_SET_PREFIX = "RT:user:";
@@ -37,6 +38,7 @@ public class RefreshTokenStore {
         RANDOM.nextBytes(bytes);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
+
     public void saveRefreshToken(Long userId, String refreshToken){
         String hash = hash(refreshToken);
         String tokenKey = PREFIX + hash;
@@ -88,7 +90,10 @@ public class RefreshTokenStore {
     }
 
     // 특정 사용자의 모든 기기의 토큰을 무효화한다.
+    // refresh 전부 삭제 + access 버전 +1. 이미 나간 access 도 다음 요청부터 필터에서 401
+    // 부르는 곳: 비번 변경, 비번 재설정, 탈퇴, refresh 재사용 탐지
     public void revoke(Long userId){
+        tokenVersionStore.bump(userId);
         String userSetKey = USER_SET_PREFIX + userId;
         Set<String> hashes = redisTemplate.opsForSet().members(userSetKey);
         // 해시의 값이 있다면
