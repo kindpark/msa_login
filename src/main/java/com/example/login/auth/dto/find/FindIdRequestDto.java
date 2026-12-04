@@ -1,4 +1,4 @@
-package com.example.login.auth.find;
+package com.example.login.auth.dto.find;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

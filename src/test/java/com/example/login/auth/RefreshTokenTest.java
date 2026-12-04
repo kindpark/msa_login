@@ -1,10 +1,11 @@
 package com.example.login.auth;
 
 import com.example.login.TestcontainersConfiguration;
+import com.example.login.auth.dto.LoginRequestDto;
+import com.example.login.auth.service.AuthService;
 import com.example.login.security.TokenCookieProvider;
 import com.example.login.user.entity.Users;
 import com.example.login.user.repository.UsersRepository;
-import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
@@ -20,6 +21,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.ObjectMapper;
+
+import java.util.Set;
 
 import static org.assertj.core.api.AssertionsForClassTypes.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -100,15 +103,62 @@ public class RefreshTokenTest {
         assertThat(cookieB.getValue()).isNotBlank();
         assertThat(cookieB.getValue()).isNotEqualTo(cookieA.getValue());
     }
+    // refresh 요청 하나 보내고 결과를 돌려준다. 상태 코드 검사는 부르는 쪽에서
+    private MvcResult refresh(Cookie refreshCookie) throws Exception {
+        return mockMvc.perform(post("/api/v1/users/refresh").cookie(refreshCookie)).andReturn();
+    }
+
+    // grace(30초)가 지난 상황을 흉내 낸다. 테스트에서 30초를 실제로 기다리지 않으려고 키를 직접 지운다
+    private void expireGrace() {
+        Set<String> keys = redisTemplate.keys("RT:grace:*");
+        if (keys != null && !keys.isEmpty()) {
+            redisTemplate.delete(keys);
+        }
+    }
+
     @Test
-    void pastRefreshTokenUse() throws Exception{
+    @DisplayName("3번: 교환 직후(30초 안) 같은 토큰이 또 오면 동시 탭으로 보고 같은 새 토큰을 돌려준다")
+    void reuseWithinGrace_returnsSamePair() throws Exception {
         Cookie cookieA = extractRefreshCookie(loginAndGetResult(email, password));
-        mockMvc.perform(post("/api/v1/users/refresh")
-                .cookie(cookieA))
-                .andExpect(status().isOk());
-        mockMvc.perform(post("/api/v1/users/refresh")
-                        .cookie(cookieA))
-                .andExpect(status().isUnauthorized());
+
+        MvcResult first = refresh(cookieA);
+        assertThat(first.getResponse().getStatus()).isEqualTo(200);
+        Cookie cookieB = extractRefreshCookie(first);
+
+        // 늦게 온 탭: 같은 A로 바로 다시
+        MvcResult second = refresh(cookieA);
+        assertThat(second.getResponse().getStatus()).isEqualTo(200);
+        Cookie cookieB2 = extractRefreshCookie(second);
+        assertThat(cookieB2.getValue()).isEqualTo(cookieB.getValue());
+
+        // 두 탭이 받은 B는 살아 있어야 한다 (revoke 안 됨)
+        assertThat(refresh(cookieB).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    @Test
+    @DisplayName("4번: grace가 지난 뒤 옛 토큰이 오면 탈취로 보고 401, 그 사용자 refresh 전부 폐기")
+    void reuseAfterGrace_revokesAll() throws Exception {
+        Cookie cookieA = extractRefreshCookie(loginAndGetResult(email, password));
+        Cookie cookieB = extractRefreshCookie(refresh(cookieA));
+
+        expireGrace();
+
+        // 옛 A 재사용 → 401
+        assertThat(refresh(cookieA).getResponse().getStatus()).isEqualTo(401);
+        // 정상 쪽이 들고 있던 B도 같이 죽어야 한다
+        assertThat(refresh(cookieB).getResponse().getStatus()).isEqualTo(401);
+    }
+
+    @Test
+    @DisplayName("5번: 교환된 적 없는 토큰(만료·위조)은 401만, 다른 토큰은 안 건드린다")
+    void unknownToken_onlyUnauthorized() throws Exception {
+        Cookie cookieA = extractRefreshCookie(loginAndGetResult(email, password));
+
+        Cookie forged = new Cookie("refresh_token", "not-a-real-token");
+        assertThat(refresh(forged).getResponse().getStatus()).isEqualTo(401);
+
+        // 재사용이 아니라서 revoke가 걸리면 안 됨
+        assertThat(refresh(cookieA).getResponse().getStatus()).isEqualTo(200);
     }
     @Test
     @Disabled("password-reset 플래그 켜진 뒤")

@@ -1,5 +1,9 @@
-package com.example.login.auth;
+package com.example.login.auth.service;
 
+import com.example.login.auth.AuthRepository;
+import com.example.login.auth.RefreshTokenStore;
+import com.example.login.auth.dto.GraceEntry;
+import com.example.login.auth.dto.TokenPair;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
@@ -43,14 +47,6 @@ public class AuthService {
         user.changePassword(passwordEncoder.encode(dto.getNewPassword()));
         refreshTokenStore.revoke(userId);
     }
-    //이메일 마스킹 유틸 메서드
-    private String maskEmail(String email) {
-        int atIndex = email.indexOf("@");
-        if (atIndex <= 3) {
-            return email.substring(0, 1) + "***" + email.substring(atIndex);
-        }
-        return email.substring(0, 3) + "***" + email.substring(atIndex);
-    }
     //로그인
     // 이메일이 없는 경우와 비밀번호가 틀린 경우를 같은 에러로 돌려준다.
     // 메시지가 다르면 어떤 이메일이 가입되어 있는지 알아낼 수 있기 때문이다.
@@ -68,10 +64,7 @@ public class AuthService {
         return user; // 검증 통과 시 유저 객체 반환
     }
     public TokenPair getTokens(Users user){
-        String token = jwtUtil.generateToken(
-                user.getId(),
-                user.getNickname(),
-                user.getRole());
+        String token = createAccess(user);
         String refreshToken = refreshTokenStore.generate();
         // RTR(토큰 회전) 검증을 위해 DB 또는 Redis에 refreshToken 저장
         refreshTokenStore.saveRefreshToken(user.getId(), refreshToken);
@@ -90,8 +83,17 @@ public class AuthService {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         Long userId = refreshTokenStore.consume(rawRefresh);
-        // userId
+        // userId 있음
         if(userId == null){
+            // 정상 교환된 토큰이면 같은 결과를 돌려준다.
+            GraceEntry grace = refreshTokenStore.findGrace(rawRefresh);
+
+            if(grace != null){
+                Users user = usersRepository.findById(grace.userId())
+                        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+                String access = createAccess(user);
+                return new TokenPair(access, grace.refreshToken());
+            }
             // 이미 소비된 토큰 재사용인지 확인
             Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
             if (reusedUserId != null) {
@@ -100,9 +102,22 @@ public class AuthService {
             }
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
+
         Users user = usersRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-
-        return getTokens(user);
+        TokenPair pair = getTokens(user);
+        refreshTokenStore.saveGrace(rawRefresh, userId, pair.refreshToken());
+        return pair;
+    }
+    //이메일 마스킹 유틸 메서드
+    private String maskEmail(String email) {
+        int atIndex = email.indexOf("@");
+        if (atIndex <= 3) {
+            return email.substring(0, 1) + "***" + email.substring(atIndex);
+        }
+        return email.substring(0, 3) + "***" + email.substring(atIndex);
+    }
+    private String createAccess(Users user){
+        return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole());
     }
 }

@@ -1,11 +1,14 @@
 package com.example.login.auth;
 
-import com.example.login.auth.find.FindIdRequestDto;
-import com.example.login.auth.find.FindIdResponseDto;
-import com.example.login.auth.reset.PasswordResetConfirmDto;
-import com.example.login.auth.reset.PasswordResetRequestDto;
-import com.example.login.auth.reset.PasswordResetResponseDto;
-import com.example.login.auth.reset.PasswordResetService;
+import com.example.login.auth.dto.LoginRequestDto;
+import com.example.login.auth.dto.TokenPair;
+import com.example.login.auth.dto.find.FindIdRequestDto;
+import com.example.login.auth.dto.find.FindIdResponseDto;
+import com.example.login.auth.dto.reset.PasswordResetConfirmDto;
+import com.example.login.auth.dto.reset.PasswordResetRequestDto;
+import com.example.login.auth.dto.reset.PasswordResetResponseDto;
+import com.example.login.auth.service.PasswordResetService;
+import com.example.login.auth.service.AuthService;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
 import com.example.login.security.TokenCookieProvider;
 import com.example.login.user.entity.Users;

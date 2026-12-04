@@ -1,4 +1,4 @@
-package com.example.login.auth.reset;
+package com.example.login.auth.dto.reset;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;

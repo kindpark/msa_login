@@ -1,7 +1,7 @@
 package com.example.login.auth;
 
 import com.example.login.TestcontainersConfiguration;
-import com.example.login.auth.reset.PasswordResetService;
+import com.example.login.auth.service.PasswordResetService;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
 import com.example.login.user.entity.Users;

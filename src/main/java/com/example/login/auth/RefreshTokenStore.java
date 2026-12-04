@@ -1,5 +1,6 @@
 package com.example.login.auth;
 
+import com.example.login.auth.dto.GraceEntry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisOperations;
@@ -15,7 +16,6 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 @Component
 @RequiredArgsConstructor
@@ -26,6 +26,8 @@ public class RefreshTokenStore {
     private static final String USER_SET_PREFIX = "RT:user:";
     private static final String USED_PREFIX = "RT:used:";
     private static final String GRACE = "RT:grace:";
+    // 동시 탭 유예. 이 시간 안에 같은 옛 토큰이 다시 오면 재사용으로 보지 않고 같은 새 토큰을 돌려준다
+    private static final Duration GRACE_TTL = Duration.ofSeconds(30);
     // 스레드 안전, 인스턴스 하나 재사용
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -100,6 +102,33 @@ public class RefreshTokenStore {
         }
 
         redisTemplate.delete(userSetKey);
+    }
+
+    public void saveGrace(String oldRaw, Long userId, String refresh){
+        String hash = hash(oldRaw);
+        String key = GRACE + hash;
+        redisTemplate.opsForValue().set(key, userId + ":" + refresh, GRACE_TTL);
+    }
+
+    public GraceEntry findGrace(String raw){
+        String hash = hash(raw);
+        String key = GRACE + hash;
+        String v = redisTemplate.opsForValue().get(key);
+        if(v == null){
+            return null;
+        }
+        String[] parts = v.split(":", 2);
+        if(parts.length != 2){
+            return null;
+        }
+        Long userId = Long.parseLong(parts[0]);
+        String newRefresh = parts[1];
+
+        Boolean isRtValid = redisTemplate.hasKey(PREFIX + hash(newRefresh));
+        if(Boolean.FALSE.equals(isRtValid)){
+            return null;
+        }
+        return new GraceEntry(userId, newRefresh);
     }
 
     /**

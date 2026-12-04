@@ -1,4 +1,4 @@
-package com.example.login.auth;
+package com.example.login.auth.dto;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Getter;

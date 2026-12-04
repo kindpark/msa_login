@@ -1,4 +1,4 @@
-package com.example.login.auth.reset;
+package com.example.login.auth.service;
 
 import com.example.login.auth.AuthRepository;
 import com.example.login.auth.RefreshTokenStore;
