@@ -57,7 +57,9 @@ public enum ErrorCode {
     X_OAUTH_INVALID(HttpStatus.BAD_REQUEST, "X_OAUTH_INVALID", "X 인증 정보가 유효하지 않습니다."),
 
     // 503
-    UPSTREAM_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_UNAVAILABLE", "연결된 서비스가 일시적으로 응답할수 없는 상태입니다.");
+    UPSTREAM_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "UPSTREAM_UNAVAILABLE", "연결된 서비스가 일시적으로 응답할수 없는 상태입니다."),
+    AUTH_STORE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "AUTH_STORE_UNAVAILABLE", "일시적으로 로그인 정보를 확인할 수 없습니다. 잠시 후 다시 시도해주세요.");
+
     private final HttpStatus httpStatus;
     private final String code;
     private final String message;

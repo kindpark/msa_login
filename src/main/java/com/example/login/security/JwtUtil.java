@@ -58,20 +58,6 @@ public class JwtUtil {
                     .signWith(privateKey)
                     .compact();
     }
-    /*
-    public String refreshToken(Long id){
-        Date now = new Date();
-        // Refresh Token: 14일
-        Date validity = new Date(now.getTime() + 1000L * 60 * 60 * 24 * 14);
-        return Jwts.builder()
-                .subject(String.valueOf(id))
-                .claim("type", "refresh")
-                .issuedAt(now)
-                .expiration(validity)
-                .signWith(privateKey)
-                .compact();
-    }
-     */
     public String getEmailFromToken(String token) {
         return Jwts.parser()
                 .verifyWith(publicKey)

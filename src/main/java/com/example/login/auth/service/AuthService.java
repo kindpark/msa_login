@@ -13,13 +13,17 @@ import com.example.login.security.JwtUtil;
 import com.example.login.user.entity.Users;
 import com.example.login.user.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.RedisSystemException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true) //읽기 전용으로 조회 성능 향상
@@ -88,32 +92,37 @@ public class AuthService {
         if(rawRefresh == null){
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
-        Long userId = refreshTokenStore.consume(rawRefresh);
-        // userId 있음
-        if(userId == null){
-            // 정상 교환된 토큰이면 같은 결과를 돌려준다.
-            GraceEntry grace = refreshTokenStore.findGrace(rawRefresh);
+        try {
+            Long userId = refreshTokenStore.consume(rawRefresh);
+            // userId 있음
+            if (userId == null) {
+                // 정상 교환된 토큰이면 같은 결과를 돌려준다.
+                GraceEntry grace = refreshTokenStore.findGrace(rawRefresh);
 
-            if(grace != null){
-                Users user = usersRepository.findById(grace.userId())
-                        .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-                String access = createAccess(user);
-                return new TokenPair(access, grace.refreshToken());
+                if (grace != null) {
+                    Users user = usersRepository.findById(grace.userId())
+                            .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+                    String access = createAccess(user);
+                    return new TokenPair(access, grace.refreshToken());
+                }
+                // 이미 소비된 토큰 재사용인지 확인
+                Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
+                if (reusedUserId != null) {
+                    // 탈취·재사용 감지: 해당 유저의 모든 활성 토큰 즉시 폐기
+                    revokeTokenMessage(reusedUserId);
+                }
+                throw new BusinessException(ErrorCode.UNAUTHORIZED);
             }
-            // 이미 소비된 토큰 재사용인지 확인
-            Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
-            if (reusedUserId != null) {
-                // 탈취·재사용 감지: 해당 유저의 모든 활성 토큰 즉시 폐기
-                revokeTokenMessage(reusedUserId);
-            }
-            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+
+            Users user = usersRepository.findById(userId)
+                    .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+            TokenPair pair = getTokens(user);
+            refreshTokenStore.saveGrace(rawRefresh, userId, pair.refreshToken());
+            return pair;
+        }catch(RedisConnectionFailureException | RedisSystemException e){
+            log.warn("redis 연결 오류 {}", e.getMessage(), e);
+            throw new BusinessException(ErrorCode.AUTH_STORE_UNAVAILABLE);
         }
-
-        Users user = usersRepository.findById(userId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-        TokenPair pair = getTokens(user);
-        refreshTokenStore.saveGrace(rawRefresh, userId, pair.refreshToken());
-        return pair;
     }
     //이메일 마스킹 유틸 메서드
     private String maskEmail(String email) {
