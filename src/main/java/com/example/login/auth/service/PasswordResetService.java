@@ -1,7 +1,6 @@
 package com.example.login.auth.service;
 
 import com.example.login.auth.AuthRepository;
-import com.example.login.auth.RefreshTokenStore;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
 import com.example.login.user.entity.Users;
@@ -56,9 +55,9 @@ public class PasswordResetService {
     static final String ATTEMPT_KEY = "pwreset:attempt:";
 
     private static final SecureRandom random = new SecureRandom();
-    private final RefreshTokenStore refreshTokenStore;
     private final AuthRepository authRepository;
     private final StringRedisTemplate redisTemplate;
+    private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
     @Value("${feature.password-reset.enabled:false}")
     private boolean passwordResetEnabled;
@@ -78,7 +77,7 @@ public class PasswordResetService {
         String hash = sha256(token);
 
         // 비밀번호 변경시 revoke
-        refreshTokenStore.revoke(userId);
+        authService.revokeTokenMessage(userId);
 
         // 이전에 받은 토큰은 무효로 만든다 (가장 최근 확인만 유효)
         String oldHash = redisTemplate.opsForValue().getAndSet(USER_KEY + userId, hash);

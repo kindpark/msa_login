@@ -8,10 +8,12 @@ import com.example.login.auth.dto.TokenPair;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
+import com.example.login.event.EventMessage;
 import com.example.login.security.JwtUtil;
 import com.example.login.user.entity.Users;
 import com.example.login.user.repository.UsersRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,7 @@ public class AuthService {
     private final UsersRepository usersRepository;
     private final JwtUtil jwtUtil;
     private final TokenVersionStore tokenVersionStore;
+    private final ApplicationEventPublisher eventPublisher;
     // 아이디(이메일) 찾기
     //리스트로 받는 이유: 결과가 여러건일 수도 있다. 우리는 이것 중 정확히 하나만 찾는다.
     // 빈 닉네임은 FindIdRequestDto 의 @NotBlank 가 컨트롤러 단계에서 막는다
@@ -47,7 +50,7 @@ public class AuthService {
         }
 
         user.changePassword(passwordEncoder.encode(dto.getNewPassword()));
-        refreshTokenStore.revoke(userId);
+        revokeTokenMessage(userId);
     }
     //로그인
     // 이메일이 없는 경우와 비밀번호가 틀린 경우를 같은 에러로 돌려준다.
@@ -78,8 +81,9 @@ public class AuthService {
         }
     }
 
-    // 서비스, 토큰 전달용 DTO 만들것
-    @Transactional(readOnly = true)
+    // 이벤트에 transaction하기에 readOnly제외
+    // 예외를 던져도 롤백하지 않게 한다. 폐기 이벤트는 outbox에 남는다.
+    @Transactional(noRollbackFor = BusinessException.class)
     public TokenPair reissue(String rawRefresh){
         if(rawRefresh == null){
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
@@ -100,7 +104,7 @@ public class AuthService {
             Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
             if (reusedUserId != null) {
                 // 탈취·재사용 감지: 해당 유저의 모든 활성 토큰 즉시 폐기
-                refreshTokenStore.revoke(reusedUserId);
+                revokeTokenMessage(reusedUserId);
             }
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
@@ -123,5 +127,10 @@ public class AuthService {
         // 지금 버전을 박아 둔다. 나중에 revoke 로 버전이 오르면 이 토큰은 필터에서 거부된다
         long version = tokenVersionStore.current(user.getId());
         return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole(), version);
+    }
+    // 해당 사용자의 토큰을 전부 폐기하는 메서드
+    public void revokeTokenMessage(Long userId){
+        refreshTokenStore.revoke(userId);
+        eventPublisher.publishEvent(EventMessage.ofRevoke(userId));
     }
 }

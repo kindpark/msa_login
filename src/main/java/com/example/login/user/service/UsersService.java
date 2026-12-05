@@ -1,7 +1,7 @@
 package com.example.login.user.service;
 
 import com.example.login.auth.AuthRepository;
-import com.example.login.auth.RefreshTokenStore;
+import com.example.login.auth.service.AuthService;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
 import com.example.login.event.EventMessage;
@@ -29,7 +29,7 @@ public class UsersService {
     private final FollowRepository followRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
-    private final RefreshTokenStore refreshTokenStore;
+    private final AuthService authService;
     @Transactional
     public Long signUp(SignupRequestDto request){
         if(usersRepository.existsByEmail(request.getEmail())){
@@ -63,7 +63,7 @@ public class UsersService {
         }
         // 회원 상태 변경 및 개인정보 마스킹 (Soft Delete)
         user.withdraw();
-        refreshTokenStore.revoke(userId);
+        authService.revokeTokenMessage(userId);
         followRepository.deleteAllByUser(userId);
 
         eventPublisher.publishEvent(EventMessage.ofUserDeleted(userId));
