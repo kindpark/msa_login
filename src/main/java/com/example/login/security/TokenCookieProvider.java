@@ -28,7 +28,7 @@ public class TokenCookieProvider {
         return ResponseCookie.from(name, value)
                 .httpOnly(true)
                 .secure(cookieSecure)
-                .path("/")
+                .path("/api/v1/users")
                 .maxAge(maxAge)
                 .sameSite("Strict")
                 .build();
