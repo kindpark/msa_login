@@ -28,7 +28,7 @@ import static org.awaitility.Awaitility.await;
  * - 리스너는 다른 스레드에서 메시지를 받으므로 결과를 바로 보지 않고 Awaitility 로 기다린다
  *   (Testcontainers 안의 shaded awaitility 가 아니라 org.awaitility 를 쓴다)
  */
-@SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=create-drop")
+@SpringBootTest
 @Import(TestcontainersConfiguration.class)
 class WithdrawalIntegrationTest {
 
