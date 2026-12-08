@@ -49,6 +49,7 @@ public class UsersService {
                 .build();
 
         Users savedUser = usersRepository.save(user);
+        eventPublisher.publishEvent(EventMessage.ofUserSignup(user.getId()));
         return savedUser.getId();
     }
     @Transactional

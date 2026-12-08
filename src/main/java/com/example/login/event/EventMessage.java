@@ -18,7 +18,7 @@ public class EventMessage {
     private static final String TYPE_POSTLIKE_CREATED = "like.created";
     private static final String TYPE_USER_TOKEN_REVOKE = "user.token.revoked";
     private static final String TYPE_USER_DELETED = "user.deleted";
-
+    private static final String TYPE_USER_SIGN_UP = "user.created";
     private String eventId;
     private String type;
     private Instant occurredAt;
@@ -96,6 +96,20 @@ public class EventMessage {
                 Instant.now(),
                 userId,
                 null,
+                null,
+                null
+        );
+    }
+
+    public static EventMessage ofUserSignup(
+            Long userId
+    ) {
+        return new EventMessage(
+                UUID.randomUUID().toString(),
+                TYPE_USER_SIGN_UP,
+                Instant.now(),
+                null,
+                userId,
                 null,
                 null
         );
