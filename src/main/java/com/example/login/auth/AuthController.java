@@ -36,7 +36,8 @@ public class AuthController {
     public ResponseEntity<Void> login(
             @Valid @RequestBody LoginRequestDto request,
             HttpServletResponse response){
-        Users user = authService.login(request.getEmail(), request.getPassword());
+        // IP를 받아와야함
+        Users user = authService.login(request.getEmail(), request.getPassword(), );
         TokenPair tokenPair = authService.getTokens(user);
         ResponseCookie cookie = tokenCookieProvider.create(tokenPair.accessToken());
         ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(tokenPair.refreshToken());

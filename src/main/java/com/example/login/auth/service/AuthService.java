@@ -17,11 +17,14 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.RedisSystemException;
+import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -35,6 +38,11 @@ public class AuthService {
     private final JwtUtil jwtUtil;
     private final TokenVersionStore tokenVersionStore;
     private final ApplicationEventPublisher eventPublisher;
+    private final RedisTemplate<Object, Object> redisTemplate;
+    private static final String LOGIN_FAIL_EMAIL_PREFIX = "login:fail:email:";
+    private static final String LOGIN_FAIL_IP_PREFIX = "login:fail:ip:";
+    private static final int MAX_FAIL_COUNT = 10;
+    private static final Duration LOCK_DURATION = Duration.ofMinutes(10);
     // 아이디(이메일) 찾기
     //리스트로 받는 이유: 결과가 여러건일 수도 있다. 우리는 이것 중 정확히 하나만 찾는다.
     // 빈 닉네임은 FindIdRequestDto 의 @NotBlank 가 컨트롤러 단계에서 막는다
@@ -60,16 +68,26 @@ public class AuthService {
     // 이메일이 없는 경우와 비밀번호가 틀린 경우를 같은 에러로 돌려준다.
     // 메시지가 다르면 어떤 이메일이 가입되어 있는지 알아낼 수 있기 때문이다.
     @Transactional
-    public Users login(String email, String password){
-        // 1. 이메일 존재 여부 검증
-        Users user = authRepository.findByEmail(email)
-                .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_CREDENTIALS));
+    public Users login(String email, String password, String clientIp){
+        String emailKey = LOGIN_FAIL_EMAIL_PREFIX + email;
+        String ipKey = LOGIN_FAIL_IP_PREFIX + clientIp;
 
-        // 2. 비밀번호 일치 여부 검증 (평문 비밀번호 vs 암호화된 DB 비밀번호)
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+        if (isBlocked(emailKey) || isBlocked(ipKey)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_RESET_ATTEMPTS);
         }
 
+        // 이메일 존재 여부 검증, 비밀번호 검증
+        Users user = authRepository.findByEmail(email).orElse(null);
+        if (user == null || !passwordEncoder.matches(password, user.getPasswordHash())) {
+            // 실패 시에만 카운트 증가 및 만료 시간(TTL) 설정
+            recordLoginFailure(emailKey);
+            recordLoginFailure(ipKey);
+            throw new BusinessException(ErrorCode.INVALID_CREDENTIALS);
+        }
+        // 한 이메일에서 여러번 실패 -> 캡챠
+
+        // 로그인 성공 시 기존 실패 기록 초기화
+        redisTemplate.delete(List.of(emailKey, ipKey));
         return user; // 검증 통과 시 유저 객체 반환
     }
     public TokenPair getTokens(Users user){
@@ -141,5 +159,16 @@ public class AuthService {
     public void revokeTokenMessage(Long userId){
         refreshTokenStore.revoke(userId);
         eventPublisher.publishEvent(EventMessage.ofRevoke(userId));
+    }
+    private boolean isBlocked(String key) {
+        String countStr = Objects.requireNonNull(redisTemplate.opsForValue().get(key)).toString();
+        return countStr != null && Long.parseLong(countStr) >= MAX_FAIL_COUNT;
+    }
+
+    private void recordLoginFailure(String key) {
+        Long count = redisTemplate.opsForValue().increment(key);
+        if (count != null && count == 1L) {
+            redisTemplate.expire(key, LOCK_DURATION); // 첫 실패 시 10분 만료 설정
+        }
     }
 }
