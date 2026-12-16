@@ -76,9 +76,6 @@ public class PasswordResetService {
         String token = newToken();
         String hash = sha256(token);
 
-        // 비밀번호 변경시 revoke
-        authService.revokeTokenMessage(userId);
-
         // 이전에 받은 토큰은 무효로 만든다 (가장 최근 확인만 유효)
         String oldHash = redisTemplate.opsForValue().getAndSet(USER_KEY + userId, hash);
         if (oldHash != null) {
@@ -108,6 +105,9 @@ public class PasswordResetService {
         Users user = authRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_RESET_TOKEN));
         user.changePassword(passwordEncoder.encode(newPassword));
+        // 비밀번호가 실제로 바뀌는 여기서 폐기한다. 1단계(request)에서 하면 확인만 해도 주인이 로그아웃되고,
+        // 그 뒤 변경 전까지 새로 만들어진 세션은 살아남는다
+        authService.revokeTokenMessage(userId);
 
         redisTemplate.delete(USER_KEY + userId);
         log.info("비밀번호 재설정 완료: userId={}", userId);

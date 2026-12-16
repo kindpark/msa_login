@@ -12,6 +12,7 @@ import com.example.login.auth.service.AuthService;
 import com.example.login.auth.update.UpdatePasswordRequestDto;
 import com.example.login.security.TokenCookieProvider;
 import com.example.login.user.entity.Users;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -35,9 +36,15 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<Void> login(
             @Valid @RequestBody LoginRequestDto request,
+            HttpServletRequest httpRequest,
             HttpServletResponse response){
-        // IP를 받아와야함
-        Users user = authService.login(request.getEmail(), request.getPassword(), );
+        // nginx가 실제 접속 IP로 덮어쓰는 헤더. 없으면 직접 접속한 것
+        String clientIp = httpRequest.getHeader("X-Real-IP");
+            if (clientIp == null || clientIp.isEmpty()) {
+                clientIp = httpRequest.getRemoteAddr();
+            }
+
+        Users user = authService.login(request.getEmail(), request.getPassword(), clientIp);
         TokenPair tokenPair = authService.getTokens(user);
         ResponseCookie cookie = tokenCookieProvider.create(tokenPair.accessToken());
         ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(tokenPair.refreshToken());

@@ -20,7 +20,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * 비밀번호 재설정 (API_SPEC §3.5, 메일 없이 이메일 + 닉네임 확인) 을 실제 MySQL · Redis 컨테이너로 확인한다.
  */
-@SpringBootTest
+// 기능은 배포 설정에서 꺼져 있다. 로직은 계속 검증되도록 테스트에서만 켠다
+@SpringBootTest(properties = "feature.password-reset.enabled=true")
 @Import(TestcontainersConfiguration.class)
 class PasswordResetIntegrationTest {
 

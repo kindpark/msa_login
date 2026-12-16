@@ -3,13 +3,10 @@ package com.example.login.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.security.Keys;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
 import java.security.KeyFactory;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -17,6 +14,7 @@ import java.security.spec.PKCS8EncodedKeySpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 import java.util.Date;
+import java.util.Optional;
 
 @Component
 public class JwtUtil {
@@ -58,64 +56,25 @@ public class JwtUtil {
                     .signWith(privateKey)
                     .compact();
     }
-    public String getEmailFromToken(String token) {
-        return Jwts.parser()
-                .verifyWith(publicKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
-    }
+    /** 검증을 통과한 토큰에서 꺼낸 값. ver 가 없는 옛 토큰은 version 0 */
+    public record AccessToken(Long userId, String role, long version) {}
 
     /**
-     * 토큰 유효성 및 만료 여부 검증
+     * 서명·만료를 검증하고 값을 꺼낸다. 유효하지 않으면 empty.
+     * 검증과 값 꺼내기를 한 번에 한다: 나눠 부르면 요청마다 서명 검증이 여러 번 돌고,
+     * 검증 통과 직후 만료되면 다음 호출이 예외를 던져 401 이 아니라 500 이 된다.
      */
-    public boolean validateToken(String token) {
+    public Optional<AccessToken> parse(String token) {
         try {
-            Jwts.parser().verifyWith(publicKey).build().parseSignedClaims(token);
-            return true;
+            Claims claims = Jwts.parser().verifyWith(publicKey).build()
+                    .parseSignedClaims(token).getPayload();
+            // JSON 숫자는 작으면 Integer 로 읽히므로 Number 로 받아 long 으로 바꾼다
+            long version = claims.get("ver") instanceof Number n ? n.longValue() : 0L;
+            return Optional.of(new AccessToken(
+                    Long.valueOf(claims.getSubject()), claims.get("role", String.class), version));
         } catch (JwtException | IllegalArgumentException e) {
-            return false;
+            return Optional.empty();
         }
-    }
-    // 토큰에서 사용자 ID 추출
-    public Long getUserIdFromToken(String token){
-        String subject = Jwts.parser()
-                .verifyWith(publicKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .getSubject();
-        return Long.valueOf(subject);
-    }
-    // 토큰에서 닉네임 추출
-    public String getNicknameFromToken(String token){
-        return Jwts.parser()
-                .verifyWith(publicKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .get("nickname", String.class);
-    }
-    // 토큰에서 버전 추출. ver 가 없는 옛 토큰(이 기능 전에 발급)은 0으로 본다
-    public long getVersionFromToken(String token){
-        // JSON 숫자는 작으면 Integer 로 읽히므로 Number 로 받아 long 으로 바꾼다
-        Object ver = Jwts.parser()
-                .verifyWith(publicKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .get("ver");
-        return ver instanceof Number n ? n.longValue() : 0L;
-    }
-    // 토큰에서 역할 추출
-    public String getRoleFromToken(String token) {
-        return Jwts.parser()
-                .verifyWith(publicKey)
-                .build()
-                .parseSignedClaims(token)
-                .getPayload()
-                .get("role", String.class);
     }
     // PEM 형식 문자열(또는 순수 Base64 문자열)을 byte[]로 디코딩
     private byte[] decodePemToBytes(String keyString) {

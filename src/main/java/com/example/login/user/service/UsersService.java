@@ -89,7 +89,6 @@ public class UsersService {
         return usersRepository.existsById(userId);
     }
 
-    @Transactional
     public UserResponseDto getUserByHandle(String handle){
         Users user = usersRepository.findByHandle(handle)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));

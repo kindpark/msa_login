@@ -1,7 +1,6 @@
 package com.example.login.user.controller;
 
 
-import com.example.login.common.GlobalExceptionHandler;
 import com.example.login.security.TokenCookieProvider;
 import com.example.login.user.service.UsersService;
 import com.example.login.user.dto.DeleteAccountRequestDto;
@@ -24,7 +23,6 @@ import java.util.List;
 public class UsersController {
     private final UsersService usersService;
     private final TokenCookieProvider tokenCookieProvider;
-    private final GlobalExceptionHandler globalExceptionHandler;
     // 1. 회원가입 API (누락되었던 부분 추가)
     @PostMapping("/signup")
     public ResponseEntity<String> signUp(
