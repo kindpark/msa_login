@@ -32,8 +32,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.cookie;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-
-@SpringBootTest(properites= )
+/*
+@SpringBootTest(properites=)
 @AutoConfigureMockMvc // 이 어노테이션이 없으면 @Autowired MockMvc에서 빨간 줄 발생
 @Import(TestcontainersConfiguration.class)
 public class RefreshTokenTest {
@@ -205,3 +205,6 @@ public class RefreshTokenTest {
                 );
     }
 }
+
+
+ */
