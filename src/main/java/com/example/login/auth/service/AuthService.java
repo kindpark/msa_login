@@ -5,9 +5,10 @@ import com.example.login.auth.RefreshTokenStore;
 import com.example.login.auth.TokenVersionStore;
 import com.example.login.auth.dto.GraceEntry;
 import com.example.login.auth.dto.TokenPair;
-import com.example.login.auth.update.UpdatePasswordRequestDto;
+import com.example.login.auth.dto.update.UpdatePasswordRequestDto;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
+import com.example.login.common.PasswordPolicy;
 import com.example.login.event.EventMessage;
 import com.example.login.security.JwtUtil;
 import com.example.login.user.entity.Users;
@@ -17,11 +18,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.RedisSystemException;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
 import java.util.List;
@@ -42,6 +44,7 @@ public class AuthService {
     private final TokenVersionStore tokenVersionStore;
     private final ApplicationEventPublisher eventPublisher;
     private final StringRedisTemplate redisTemplate;
+    private final TransactionTemplate transactionTemplate;
     private static final String LOGIN_FAIL_EMAIL_PREFIX = "login:fail:email:";
     private static final String LOGIN_FAIL_IP_PREFIX = "login:fail:ip:";
     // 개인 패스워드
@@ -60,14 +63,15 @@ public class AuthService {
     // 비밀번호 직접 변경 (마이페이지용)
     @Transactional
     public void updatePassword(Long userId, UpdatePasswordRequestDto dto) {
+        PasswordPolicy.checkLength(dto.newPassword());
         Users user = authRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        if (!passwordEncoder.matches(dto.getCurrentPassword(), user.getPasswordHash())) {
+        if (!passwordEncoder.matches(dto.currentPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
         }
 
-        user.changePassword(passwordEncoder.encode(dto.getNewPassword()));
+        user.changePassword(passwordEncoder.encode(dto.newPassword()));
         revokeTokenMessage(userId);
     }
     //로그인
@@ -107,40 +111,64 @@ public class AuthService {
         }
     }
 
-    // 이벤트에 transaction하기에 readOnly제외
-    // 예외를 던져도 롤백하지 않게 한다. 폐기 이벤트는 outbox에 남는다.
-    @Transactional(noRollbackFor = BusinessException.class)
+    // 다른 탭의 교환을 최대 200ms 기다리므로 트랜잭션 없이 돈다 (기다리는 동안 DB 커넥션을 쥐지 않게).
+    // 폐기 이벤트만 아래 transactionTemplate 으로 따로 커밋한다
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public TokenPair reissue(String rawRefresh){
-        if(rawRefresh == null){
+        if(rawRefresh == null || rawRefresh.isBlank()){
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
         try {
-            Long userId = refreshTokenStore.consume(rawRefresh);
-            // userId 있음
-            if (userId == null) {
-                // 정상 교환된 토큰이면 같은 결과를 돌려준다.
-                GraceEntry grace = refreshTokenStore.findGrace(rawRefresh);
-
-                if (grace != null) {
-                    Users user = usersRepository.findById(grace.userId())
-                            .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-                    String access = createAccess(user);
-                    return new TokenPair(access, grace.refreshToken());
-                }
-                // 이미 소비된 토큰 재사용인지 확인
-                Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
-                if (reusedUserId != null) {
-                    // 탈취·재사용 감지: 해당 유저의 모든 활성 토큰 즉시 폐기
-                    revokeTokenMessage(reusedUserId);
-                }
-                throw new BusinessException(ErrorCode.UNAUTHORIZED);
+            GraceEntry grace = refreshTokenStore.findGrace(rawRefresh);
+            if(grace != null){
+                return buildGrace(grace);
             }
-
-            Users user = usersRepository.findById(userId)
-                    .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
-            TokenPair pair = getTokens(user);
-            refreshTokenStore.saveGrace(rawRefresh, userId, pair.refreshToken());
-            return pair;
+            // 교환중 키 남기기
+            if(refreshTokenStore.markExchanging(rawRefresh)){
+                try{
+                    Long userId = refreshTokenStore.consume(rawRefresh);
+                    // 토큰 소비 성공
+                    if (userId == null) {
+                        //직전에 막 끝난 경우
+                        GraceEntry lateGrace = refreshTokenStore.findGrace(rawRefresh);
+                        if(lateGrace != null){
+                            return buildGrace(lateGrace);
+                        }
+                        // 이미 소비된 토큰 재사용인지 확인
+                        Long reusedUserId = refreshTokenStore.findUserId(rawRefresh);
+                        if (reusedUserId != null) {
+                            // 탈취·재사용 감지: 해당 유저의 모든 활성 토큰 즉시 폐기
+                            // 같은 클래스 안 호출이라 @Transactional 이 안 걸린다. 커밋해야 outbox 행이 남는다
+                            transactionTemplate.executeWithoutResult(status -> revokeTokenMessage(reusedUserId));
+                        }
+                        throw new BusinessException(ErrorCode.UNAUTHORIZED);
+                    }
+                    Users user = usersRepository.findById(userId)
+                            .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+                    TokenPair pair = getTokens(user);
+                    refreshTokenStore.saveGrace(rawRefresh, userId, pair.refreshToken());
+                    return pair;
+                }finally {
+                    // 예외 발생 시에도 교환 중 키 정리
+                    refreshTokenStore.clearExchanging(rawRefresh);
+                }
+            }
+            // grace는 없지만 교환중 키 있음 -> 10ms 간격으로 20번 확인
+            for(int i = 0; i < 20; i++){
+                Thread.sleep(10);
+                grace = refreshTokenStore.findGrace(rawRefresh);
+                if(grace != null){
+                    return buildGrace(grace);
+                }
+                if (!refreshTokenStore.isExchanging(rawRefresh)) {
+                    break;
+                }
+            }
+            // 끝까지 없다면
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }catch(RedisConnectionFailureException | RedisSystemException e){
             log.warn("redis 연결 오류 {}", e.getMessage(), e);
             throw new BusinessException(ErrorCode.AUTH_STORE_UNAVAILABLE);
@@ -160,6 +188,7 @@ public class AuthService {
         return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole(), version);
     }
     // 해당 사용자의 토큰을 전부 폐기하는 메서드
+    @Transactional
     public void revokeTokenMessage(Long userId){
         refreshTokenStore.revoke(userId);
         eventPublisher.publishEvent(EventMessage.ofRevoke(userId));
@@ -171,5 +200,11 @@ public class AuthService {
             redisTemplate.expire(key, LOCK_DURATION); // 만료가 없으면 15분 시간제한을 건다.
         }
         return count > maxFailCount;
+    }
+    private TokenPair buildGrace(GraceEntry grace){
+        Users user = usersRepository.findById(grace.userId())
+                .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
+        String access = createAccess(user);
+        return new TokenPair(access, grace.refreshToken());
     }
 }

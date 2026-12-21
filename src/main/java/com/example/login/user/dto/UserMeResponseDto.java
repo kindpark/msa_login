@@ -1,13 +1,10 @@
 package com.example.login.user.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Getter;
+public record UserMeResponseDto (
+    Long id,
+    String email,
+    String nickname,
+    String role
+){
 
-@Getter
-@AllArgsConstructor
-public class UserMeResponseDto {
-    private Long id;
-    private String email;
-    private String nickname;
-    private String role;
 }

@@ -9,7 +9,7 @@ import com.example.login.auth.dto.reset.PasswordResetRequestDto;
 import com.example.login.auth.dto.reset.PasswordResetResponseDto;
 import com.example.login.auth.service.PasswordResetService;
 import com.example.login.auth.service.AuthService;
-import com.example.login.auth.update.UpdatePasswordRequestDto;
+import com.example.login.auth.dto.update.UpdatePasswordRequestDto;
 import com.example.login.security.TokenCookieProvider;
 import com.example.login.user.entity.Users;
 import jakarta.servlet.http.HttpServletRequest;
@@ -48,7 +48,6 @@ public class AuthController {
         TokenPair tokenPair = authService.getTokens(user);
         ResponseCookie cookie = tokenCookieProvider.create(tokenPair.accessToken());
         ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(tokenPair.refreshToken());
-
         response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
         return ResponseEntity.ok().build();
@@ -85,7 +84,7 @@ public class AuthController {
     // 2단계: 토큰으로 새 비밀번호 설정. 만료·사용된 토큰은 400 INVALID_RESET_TOKEN
     @PostMapping("/password-reset/confirm")
     public ResponseEntity<Void> confirmPasswordReset(@Valid @RequestBody PasswordResetConfirmDto requestDto) {
-        passwordResetService.confirm(requestDto.getToken(), requestDto.getNewPassword());
+        passwordResetService.confirm(requestDto.token(), requestDto.newPassword());
         return ResponseEntity.noContent().build();
     }
     //비번 직접 변경

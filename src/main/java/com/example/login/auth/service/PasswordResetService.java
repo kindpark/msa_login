@@ -3,6 +3,7 @@ package com.example.login.auth.service;
 import com.example.login.auth.AuthRepository;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
+import com.example.login.common.PasswordPolicy;
 import com.example.login.user.entity.Users;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -93,6 +94,8 @@ public class PasswordResetService {
     /** 토큰으로 새 비밀번호를 설정한다. 만료·이미 사용·위조된 토큰은 모두 INVALID_RESET_TOKEN */
     @Transactional
     public void confirm(String token, String newPassword) {
+        // 토큰을 꺼내 지우기 전에 검사한다. 뒤에서 막히면 토큰만 날아가서 처음부터 다시 해야 한다
+        PasswordPolicy.checkLength(newPassword);
         String hash = sha256(token);
         // 꺼내면서 지운다. get → delete 로 나누면 그 사이 같은 토큰으로 두 번 바꿀 수 있다
         String userIdValue = redisTemplate.opsForValue().getAndDelete(TOKEN_KEY + hash);

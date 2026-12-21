@@ -82,9 +82,8 @@ public class FakeXClientTest {
         // given - 기존 데이터가 채워진 유저 준비 (초기값이 null이 아니어야 유지 여부 검증 가능)
         Users user = Users.builder()
                 .nickname("원래닉")
-                .bio("원래소개")
-                .profileImageUrl("원래사진.jpg")
                 .build();
+        user.updateUsersInfo(null, "원래사진.jpg", "원래소개", null, null);
 
         // when - bio만 새 값으로 넘기고 나머지는 null 전달
         user.updateUsersInfo(null, null, "새소개", null, null);
@@ -100,9 +99,8 @@ public class FakeXClientTest {
     void isBlankError(){
         Users user = Users.builder()
                 .nickname("원래닉")
-                .bio("원래소개")
-                .profileImageUrl("원래사진.jpg")
                 .build();
+        user.updateUsersInfo(null, "원래사진.jpg", "원래소개", null, null);
         // when
         assertThatThrownBy(() -> user.updateUsersInfo("   ", null, null, null, null))
                 .isInstanceOf(BusinessException.class)

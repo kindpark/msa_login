@@ -27,6 +27,10 @@ public class RefreshTokenStore {
     private static final String USER_SET_PREFIX = "RT:user:";
     private static final String USED_PREFIX = "RT:used:";
     private static final String GRACE = "RT:grace:";
+    // 교환
+    private static final String EXCHANGING_PREFIX = "RT:exchanging:";
+    // 교환 지연 시간
+    private static final Duration EXCHANGING_TTL = Duration.ofSeconds(3);
     // 동시 탭 유예. 이 시간 안에 같은 옛 토큰이 다시 오면 재사용으로 보지 않고 같은 새 토큰을 돌려준다
     private static final Duration GRACE_TTL = Duration.ofSeconds(30);
     // 스레드 안전, 인스턴스 하나 재사용
@@ -39,6 +43,33 @@ public class RefreshTokenStore {
         return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
+    // 교환 중 키 남기기 (없을 때만 생성 -> true면 내가 선점, false면 이미 다른 요청이 교환 중)
+    public boolean markExchanging(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return false;
+        }
+        String key = EXCHANGING_PREFIX + hash(rawToken);
+        return Boolean.TRUE.equals(
+                redisTemplate.opsForValue().setIfAbsent(key, "1", EXCHANGING_TTL)
+        );
+    }
+    // 교환 중 키 지우기
+    public void clearExchanging(String rawToken){
+        if(rawToken == null || rawToken.isBlank()){
+            return;
+        }
+        redisTemplate.delete(EXCHANGING_PREFIX + hash(rawToken));
+    }
+    // 교환 중 키 있는지 보기
+    public boolean isExchanging(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            return false;
+        }
+        // 이 키가 있는가?
+        return Boolean.TRUE.equals(
+                redisTemplate.hasKey(EXCHANGING_PREFIX + hash(rawToken))
+        );
+    }
     public void saveRefreshToken(Long userId, String refreshToken){
         String hash = hash(refreshToken);
         String tokenKey = PREFIX + hash;
@@ -148,4 +179,5 @@ public class RefreshTokenStore {
             throw new IllegalStateException("SHA-256 알고리즘을 사용할 수 없습니다.", e);
         }
     }
+
 }

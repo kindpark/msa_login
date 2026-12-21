@@ -4,6 +4,7 @@ import com.example.login.auth.AuthRepository;
 import com.example.login.auth.service.AuthService;
 import com.example.login.common.BusinessException;
 import com.example.login.common.ErrorCode;
+import com.example.login.common.PasswordPolicy;
 import com.example.login.event.EventMessage;
 import com.example.login.follow.repository.FollowRepository;
 import com.example.login.user.dto.DeleteAccountRequestDto;
@@ -32,19 +33,20 @@ public class UsersService {
     private final AuthService authService;
     @Transactional
     public Long signUp(SignupRequestDto request){
-        if(usersRepository.existsByEmail(request.getEmail())){
+        PasswordPolicy.checkLength(request.password());
+        if(usersRepository.existsByEmail(request.email())){
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
         }
-        if(usersRepository.existsByHandle(request.getHandle())){
+        if(usersRepository.existsByHandle(request.handle())){
             throw new BusinessException(ErrorCode.DUPLICATE_HANDLE);
         }
         // 위 확인과 저장 사이에 같은 이메일로 동시에 가입하면 DB 의 unique 제약이 막고,
         // GlobalExceptionHandler 가 409 로 응답한다.
         Users user = Users.builder()
-                .email(request.getEmail())
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .nickname(request.getNickname())
-                .handle(request.getHandle())
+                .email(request.email())
+                .passwordHash(passwordEncoder.encode(request.password()))
+                .nickname(request.nickname())
+                .handle(request.handle())
                 .role("USER")
                 .build();
 

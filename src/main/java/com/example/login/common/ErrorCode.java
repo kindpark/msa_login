@@ -15,6 +15,7 @@ public enum ErrorCode {
     // 400 BAD REQUEST
     VALIDATION_ERROR(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "입력값이 올바르지 않습니다."),
     INVALID_CURRENT_PASSWORD(HttpStatus.BAD_REQUEST, "INVALID_CURRENT_PASSWORD", "현재 비밀번호가 일치하지 않습니다."),
+    PASSWORD_TOO_LONG(HttpStatus.BAD_REQUEST, "PASSWORD_TOO_LONG", "비밀번호가 너무 깁니다. 72바이트(한글 24자)까지 쓸 수 있습니다."),
     INVALID_RESET_TOKEN(HttpStatus.BAD_REQUEST, "INVALID_RESET_TOKEN", "비밀번호 재설정 시간이 지났거나 이미 사용되었습니다. 처음부터 다시 진행해 주세요."),
     INVALID_ACCOUNT_INFO(HttpStatus.BAD_REQUEST, "INVALID_ACCOUNT_INFO", "이메일 또는 닉네임이 일치하지 않습니다."),
     SELF_FOLLOW(HttpStatus.BAD_REQUEST, "SELF_FOLLOW", "자기 자신을 팔로우할 수 없습니다."),

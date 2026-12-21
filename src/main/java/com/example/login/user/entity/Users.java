@@ -14,9 +14,7 @@ import java.time.LocalDateTime;
 @Table(name="users")
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@AllArgsConstructor
 @SQLRestriction("deleted_at is null")
-@Builder
 public class Users {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -55,6 +53,16 @@ public class Users {
 
     private static final String regexp = "^[a-z][a-z0-9_]{3,14}$";
     private static final Pattern pattern = Pattern.compile(regexp);
+    // 가입할 때 정하는 값만 받는다. id, 시각, 프로필은 밖에서 못 넣는다
+    @Builder
+    private Users(String email, String passwordHash, String nickname, String handle, String role) {
+        this.email = email;
+        this.passwordHash = passwordHash;
+        this.nickname = nickname;
+        this.handle = handle;
+        this.role = role;
+    }
+
     // 엔티티는 외부 기술(PasswordEncoder 등)을 몰라야 함.
     // 비즈니스 메서드는 순수한 값만 인자로 받아서 변경함.
     public void changePassword(String newEncodedPassword) {

@@ -7,18 +7,15 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
-@Getter
-@AllArgsConstructor
-@NoArgsConstructor
 @Builder
-public class UserResponseDto {
-    private Long id;
-    private String handle;
+public record UserResponseDto(
+    Long id,
+    String handle,
     @Pattern(regexp = "^\\S+$", message = "공백은 포함될 수 없습니다.")
-    private String nickname;
-    private String profileImageUrl;
-    private String bio;
-
+    String nickname,
+    String profileImageUrl,
+    String bio
+){
     public static UserResponseDto from(Users users) {
         return UserResponseDto.builder()
                 .id(users.getId())
