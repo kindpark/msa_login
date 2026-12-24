@@ -1,8 +1,8 @@
 package com.example.login.auth.service;
 
-import com.example.login.auth.AuthRepository;
-import com.example.login.auth.RefreshTokenStore;
-import com.example.login.auth.TokenVersionStore;
+import com.example.login.auth.repository.AuthRepository;
+import com.example.login.auth.token.RefreshTokenStore;
+import com.example.login.global.security.TokenVersionStore;
 import com.example.login.auth.dto.GraceEntry;
 import com.example.login.auth.dto.TokenPair;
 import com.example.login.auth.dto.update.UpdatePasswordRequestDto;
@@ -53,8 +53,6 @@ public class AuthService {
     private static final Integer MAX_IP_FAIL_COUNT = 50;
     private static final Duration LOCK_DURATION = Duration.ofMinutes(15);
     // 아이디(이메일) 찾기
-    //리스트로 받는 이유: 결과가 여러건일 수도 있다. 우리는 이것 중 정확히 하나만 찾는다.
-    // 빈 닉네임은 FindIdRequestDto 의 @NotBlank 가 컨트롤러 단계에서 막는다
     public List<String> findEmailsByNickname(String nickname) {
         return authRepository.findByNickname(nickname).stream()
                 .map(u->maskEmail(u.getEmail())).toList();
@@ -164,6 +162,13 @@ public class AuthService {
                     break;
                 }
             }
+            // 마지막으로 한번 더 확인.
+            // 위에서 grace를 못 본 직후에 다른 탭이 grace 저장->교환중 키 삭제까지 끝내면
+            // 교환이 성공해도 여기로 오는 문제 때문에
+            grace = refreshTokenStore.findGrace(rawRefresh);
+            if(grace != null){
+                return buildGrace(grace);
+            }
             // 끝까지 없다면
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         } catch (InterruptedException e) {
@@ -174,25 +179,16 @@ public class AuthService {
             throw new BusinessException(ErrorCode.AUTH_STORE_UNAVAILABLE);
         }
     }
-    //이메일 마스킹 유틸 메서드
-    private String maskEmail(String email) {
-        int atIndex = email.indexOf("@");
-        if (atIndex <= 3) {
-            return email.substring(0, 1) + "***" + email.substring(atIndex);
-        }
-        return email.substring(0, 3) + "***" + email.substring(atIndex);
-    }
-    private String createAccess(Users user){
-        // 지금 버전을 박아 둔다. 나중에 revoke 로 버전이 오르면 이 토큰은 필터에서 거부된다
-        long version = tokenVersionStore.current(user.getId());
-        return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole(), version);
-    }
     // 해당 사용자의 토큰을 전부 폐기하는 메서드
     @Transactional
     public void revokeTokenMessage(Long userId){
         refreshTokenStore.revoke(userId);
         eventPublisher.publishEvent(EventMessage.ofRevoke(userId));
     }
+
+    /**
+     * 유틸 메서드들
+     */
     private boolean isBlocked(String key, Integer maxFailCount) {
         long count = redisTemplate.opsForValue().increment(key);
         Long expire = redisTemplate.getExpire(key);
@@ -206,5 +202,18 @@ public class AuthService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
         String access = createAccess(user);
         return new TokenPair(access, grace.refreshToken());
+    }
+    //이메일 마스킹 유틸 메서드
+    private String maskEmail(String email) {
+        int atIndex = email.indexOf("@");
+        if (atIndex <= 3) {
+            return email.substring(0, 1) + "***" + email.substring(atIndex);
+        }
+        return email.substring(0, 3) + "***" + email.substring(atIndex);
+    }
+    private String createAccess(Users user){
+        // 지금 버전을 박아 둔다. 나중에 revoke 로 버전이 오르면 이 토큰은 필터에서 거부된다
+        long version = tokenVersionStore.current(user.getId());
+        return jwtUtil.generateToken(user.getId(), user.getNickname(), user.getRole(), version);
     }
 }

@@ -1,6 +1,7 @@
-package com.example.login.auth;
+package com.example.login.auth.token;
 
 import com.example.login.auth.dto.GraceEntry;
+import com.example.login.global.security.TokenVersionStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.RedisOperations;

@@ -1,4 +1,4 @@
-package com.example.login.auth;
+package com.example.login.auth.controller;
 
 import com.example.login.auth.dto.LoginRequestDto;
 import com.example.login.auth.dto.TokenPair;

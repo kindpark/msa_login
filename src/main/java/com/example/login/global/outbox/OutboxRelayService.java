@@ -39,12 +39,10 @@ import java.util.concurrent.TimeUnit;
  */
 @Slf4j
 @Service
-// @Scheduled 를 동작하게 하는 스위치. 이게 없으면 @Scheduled 가 붙어 있어도 아무 일도 일어나지 않는다
-// (앱 전체 설정이라 보통은 메인 클래스나 @Configuration 에 둔다. 여기 있어도 동작은 같다)
 @EnableScheduling
 @RequiredArgsConstructor
 public class OutboxRelayService {
-    // 마지막 성공 이후 이만큼 일시 실패만 이어지면 경고를 한 번 남긴다
+    // 첫 실패 이후 이만큼 일시 실패만 이어지면 경고를 한 번 남긴다
     public static final Duration OUTAGE_WARN_AFTER = Duration.ofMinutes(1);
 
     private final RabbitTemplate rabbitTemplate;
@@ -53,22 +51,13 @@ public class OutboxRelayService {
 
     // 경고 판단에 쓰는 시계. 테스트에서 시각을 바꿀 수 있게 필드로 둔다
     public Clock clock = Clock.systemUTC();
-    // 발송기 전체의 상태 (행마다가 아니다). @Scheduled 는 한 스레드에서 순서대로 돌므로 동기화가 필요 없다.
-    // null 이면 아직 기준이 없다는 뜻. 첫 실행 시각을 "마지막 성공"으로 보고 시작한다
-    // → 서버를 켜자마자 실패해도 바로 경고하지 않는다
-    private Instant lastSuccessAt;
+
+    // 이번에 끊기기 시작한 시각(첫 일시 실패). null 이면 지금은 끊긴 상태가 아니다.
+    // 실패할 때 비어 있으면 넣고, 성공하면 비운다. 마지막 성공부터 재면
+    // 보낼 이벤트가 없던 시간까지 장애 시간에 들어가므로 첫 실패부터 잰다
+    private Instant firstFailureAt;
     private boolean outageWarned = false;
 
-    // 반복문 전체에 트랜젝션을 걸면, 중간의 행에 에러가 났을때 앞의 행들도
-    // 롤백이 되어 다시 전송되기에
-    // 매 반복문마다 트랜젝션을 줄수 없는 노릇이라..
-    //  → 보충: 이 메서드에는 @Transactional 이 없지만, 아래 outboxRepository.save(...) 한 번 한 번이
-    //    각자 자기 트랜잭션으로 바로 커밋된다 (JpaRepository 의 save 는 기본으로 @Transactional).
-    //    그래서 "행마다 따로 커밋"이 이미 되고 있다. 50번째 행이 실패해도 1~49번째의 sent 표시는 남는다.
-    //
-    // fixedDelay = 2000: "이전 실행이 끝나고 나서" 2초 뒤에 다시 실행한다.
-    //  (fixedRate 는 시작 시각 기준이라, 한 번이 오래 걸리면 다음 실행과 겹칠 수 있다)
-    //  메서드에 파라미터가 있으면 스케줄러가 부를 수 없으므로 파라미터 없이 둔다.
     @Scheduled(fixedDelay = 2000)
     public void processPendingEvents() {
         // 1) 안 보낸 행을 오래된 순(id 오름차순)으로 최대 100개 꺼낸다.
@@ -76,9 +65,6 @@ public class OutboxRelayService {
         //    이 조회에 맞춰 엔티티에 (status, id) 인덱스를 걸어 두었다.
         //    한 번에 100개로 자르는 이유: 밀린 행이 많아도 한 주기가 너무 길어지지 않게. 남은 건 다음 주기에
         List<Outbox> pendingEvents = outboxRepository.findTop100ByStatusOrderByIdAsc("pending");
-        if (lastSuccessAt == null) {
-            lastSuccessAt = clock.instant();
-        }
 
         for (Outbox outbox : pendingEvents) {
             try {
@@ -146,14 +132,21 @@ public class OutboxRelayService {
 
     private void onSuccess() {
         if (outageWarned) {
-            log.info("아웃박스 발행 복구됨 - 끊긴 시간: {}초", Duration.between(lastSuccessAt, clock.instant()).toSeconds());
+            long downSeconds = (firstFailureAt != null)
+                    ? Duration.between(firstFailureAt, clock.instant()).toSeconds()
+                    : 0L;
+            log.info("아웃박스 발행 복구됨 - 끊긴 시간: {}초", downSeconds);
             outageWarned = false;
         }
-        lastSuccessAt = clock.instant();
+        firstFailureAt = null;
     }
 
     private void onTransientFailure(Exception e) {
-        Duration down = Duration.between(lastSuccessAt, clock.instant());
+        Instant now = clock.instant();
+        if(firstFailureAt == null){
+            firstFailureAt = now;
+        }
+        Duration down = Duration.between(firstFailureAt, now);
         if (!outageWarned && down.compareTo(OUTAGE_WARN_AFTER) >= 0) {
             // 행마다·주기마다가 아니라 끊긴 동안 한 번만. 복구되면 onSuccess 가 "복구됨" 을 한 번 남긴다
             log.warn("아웃박스 발행이 {}초째 실패 중입니다. RabbitMQ 상태를 확인하세요. 마지막 오류: {}",

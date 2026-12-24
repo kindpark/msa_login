@@ -19,6 +19,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
@@ -204,7 +205,7 @@ class OutboxRelayServiceTest {
 
     @Test
     void 오래_끊기면_경고는_한_번만_복구되면_해제() {
-        // 발송기 전체의 상태(마지막 성공 시각, 경고했는지)를 본다. 시각은 Clock 으로 움직인다
+        // 발송기 전체의 상태(첫 실패 시각, 경고했는지)를 본다. 시각은 Clock 으로 움직인다
         Outbox row = new Outbox(
                 "1",
                 "like.created",
@@ -240,5 +241,52 @@ class OutboxRelayServiceTest {
         relayService.processPendingEvents();
         assertThat(relayService.isOutageWarned()).isFalse();
         assertThat(row.getStatus()).isEqualTo("sent");
+    }
+
+    @Test
+    void 오래_보낼_것이_없다가_처음_실패하면_바로_경고하지_않는다() {
+        // 장애 시간은 "마지막 성공"이 아니라 "첫 실패"부터 잰다.
+        // 마지막 성공부터 재면, 보낼 이벤트가 없던 3시간까지 장애로 보고 첫 실패에 바로 경고한다
+        Outbox sentRow = pendingRow(1L);
+        Outbox failingRow = pendingRow(2L);
+        when(outboxRepository.findTop100ByStatusOrderByIdAsc("pending"))
+                .thenReturn(List.of(sentRow))
+                .thenReturn(List.of(failingRow));
+        // 첫 발송만 성공하고, 그 뒤로는 브로커에 연결되지 않는다
+        doAnswer(invocation -> {
+            CorrelationData cd = invocation.getArgument(3);
+            cd.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).doThrow(new AmqpConnectException(new java.net.ConnectException()))
+                .when(rabbitTemplate).convertAndSend(anyString(),
+                        anyString(), any(Object.class), any(CorrelationData.class));
+
+        // 01:00 발송 성공
+        Instant success = Instant.parse("2026-12-01T01:00:00Z");
+        relayService.clock = Clock.fixed(success, ZoneOffset.UTC);
+        relayService.processPendingEvents();
+        assertThat(sentRow.getStatus()).isEqualTo("sent");
+
+        // 04:00 첫 실패 → 방금 끊겼으므로 경고 없음
+        Instant firstFailure = success.plus(Duration.ofHours(3));
+        relayService.clock = Clock.fixed(firstFailure, ZoneOffset.UTC);
+        relayService.processPendingEvents();
+        assertThat(failingRow.getAttempts()).isEqualTo(1);
+        assertThat(relayService.isOutageWarned()).isFalse();
+
+        // 첫 실패부터 기준(1분)을 넘김 → 경고
+        relayService.clock = Clock.fixed(firstFailure.plus(OutboxRelayService.OUTAGE_WARN_AFTER).plusSeconds(1), ZoneOffset.UTC);
+        relayService.processPendingEvents();
+        assertThat(relayService.isOutageWarned()).isTrue();
+        assertThat(failingRow.getStatus()).isEqualTo("pending");
+    }
+
+    private Outbox pendingRow(Long id) {
+        Outbox row = new Outbox(
+                String.valueOf(id),
+                "like.created",
+                objectMapper.writeValueAsString(EventMessage.ofPostLike(1L, 1L, 2L)));
+        ReflectionTestUtils.setField(row, "id", id);
+        return row;
     }
 }

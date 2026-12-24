@@ -1,4 +1,4 @@
-package com.example.login.auth;
+package com.example.login.global.security;
 
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;

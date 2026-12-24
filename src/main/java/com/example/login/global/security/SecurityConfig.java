@@ -1,6 +1,5 @@
 package com.example.login.global.security;
 
-import com.example.login.auth.TokenVersionStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;

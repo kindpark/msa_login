@@ -1,6 +1,6 @@
 package com.example.login.user.service;
 
-import com.example.login.auth.AuthRepository;
+import com.example.login.auth.repository.AuthRepository;
 import com.example.login.auth.service.AuthService;
 import com.example.login.global.common.BusinessException;
 import com.example.login.global.common.ErrorCode;
