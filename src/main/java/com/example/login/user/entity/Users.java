@@ -1,7 +1,7 @@
 package com.example.login.user.entity;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
 import jakarta.persistence.*;
 import java.util.regex.Pattern;
 import lombok.*;

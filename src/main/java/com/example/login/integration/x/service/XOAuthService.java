@@ -1,7 +1,7 @@
 package com.example.login.integration.x.service;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
 import com.example.login.integration.x.dto.Verified;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;

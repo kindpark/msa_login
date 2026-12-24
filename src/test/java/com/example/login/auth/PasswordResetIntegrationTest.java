@@ -2,8 +2,8 @@ package com.example.login.auth;
 
 import com.example.login.TestcontainersConfiguration;
 import com.example.login.auth.service.PasswordResetService;
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
 import com.example.login.user.entity.Users;
 import com.example.login.user.repository.UsersRepository;
 import org.junit.jupiter.api.BeforeEach;

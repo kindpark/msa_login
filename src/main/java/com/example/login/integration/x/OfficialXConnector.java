@@ -1,6 +1,6 @@
 package com.example.login.integration.x;
 
-import com.example.login.common.BusinessException;
+import com.example.login.global.common.BusinessException;
 import com.example.login.integration.x.client.XTokenClient;
 import com.example.login.integration.x.dto.Verified;
 import com.example.login.integration.x.dto.XConnectionStatusResponse;

@@ -1,6 +1,6 @@
-package com.example.login.security;
+package com.example.login.global.security;
 
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.ErrorCode;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.security.core.AuthenticationException;

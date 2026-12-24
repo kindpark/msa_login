@@ -1,4 +1,4 @@
-package com.example.login.security;
+package com.example.login.global.security;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;

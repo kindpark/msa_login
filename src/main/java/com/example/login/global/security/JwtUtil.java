@@ -1,4 +1,4 @@
-package com.example.login.security;
+package com.example.login.global.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;

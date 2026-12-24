@@ -1,7 +1,7 @@
 package com.example.login.integration.x.event;
 
-import com.example.login.config.RabbitMQConfig;
-import com.example.login.event.EventMessage;
+import com.example.login.global.config.RabbitMQConfig;
+import com.example.login.global.event.EventMessage;
 import com.example.login.integration.x.XConnector;
 import com.example.login.integration.x.repository.ExternalAccountRepository;
 import lombok.RequiredArgsConstructor;
@@ -11,10 +11,7 @@ import org.springframework.data.redis.core.Cursor;
 import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.event.TransactionPhase;
-import org.springframework.transaction.event.TransactionalEventListener;
 
 import java.util.HashSet;
 import java.util.Set;

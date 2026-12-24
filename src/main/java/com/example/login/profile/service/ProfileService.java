@@ -1,7 +1,7 @@
 package com.example.login.profile.service;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
 import com.example.login.follow.dto.FollowPageResponseDto;
 import com.example.login.follow.dto.FollowUserResponseDto;
 import com.example.login.follow.entity.Follow;

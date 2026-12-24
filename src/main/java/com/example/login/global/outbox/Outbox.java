@@ -1,4 +1,4 @@
-package com.example.login.outbox;
+package com.example.login.global.outbox;
 
 import jakarta.persistence.*;
 import lombok.AccessLevel;

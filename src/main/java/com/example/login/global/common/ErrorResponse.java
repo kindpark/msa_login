@@ -1,4 +1,4 @@
-package com.example.login.common;
+package com.example.login.global.common;
 
 /** 모든 에러 응답의 공통 형식: { "code", "message", "status" } */
 public record ErrorResponse(String code, String message, int status) {

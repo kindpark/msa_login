@@ -2,10 +2,10 @@ package com.example.login.user.service;
 
 import com.example.login.auth.AuthRepository;
 import com.example.login.auth.service.AuthService;
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
-import com.example.login.common.PasswordPolicy;
-import com.example.login.event.EventMessage;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
+import com.example.login.global.common.PasswordPolicy;
+import com.example.login.global.event.EventMessage;
 import com.example.login.follow.repository.FollowRepository;
 import com.example.login.user.dto.DeleteAccountRequestDto;
 import com.example.login.user.dto.SignupRequestDto;

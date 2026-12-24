@@ -1,7 +1,9 @@
 package com.example.login.outbox;
 
 import com.example.login.TestcontainersConfiguration;
-import com.example.login.event.EventMessage;
+import com.example.login.global.event.EventMessage;
+import com.example.login.global.outbox.Outbox;
+import com.example.login.global.outbox.OutboxRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

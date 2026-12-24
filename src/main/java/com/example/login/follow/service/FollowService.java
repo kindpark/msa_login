@@ -1,8 +1,8 @@
 package com.example.login.follow.service;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
-import com.example.login.event.EventMessage;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
+import com.example.login.global.event.EventMessage;
 import com.example.login.follow.entity.Follow;
 import com.example.login.follow.repository.FollowRepository;
 import com.example.login.user.service.UsersService;

@@ -1,7 +1,7 @@
 package com.example.login.integration.x.client;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
 import com.example.login.integration.x.dto.XUserInfo;
 import com.example.login.integration.x.dto.XTokenResponse;
 import org.slf4j.Logger;

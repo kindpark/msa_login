@@ -1,7 +1,7 @@
 package com.example.login.user.controller;
 
 
-import com.example.login.security.TokenCookieProvider;
+import com.example.login.global.security.TokenCookieProvider;
 import com.example.login.user.service.UsersService;
 import com.example.login.user.dto.DeleteAccountRequestDto;
 import com.example.login.user.dto.SignupRequestDto;

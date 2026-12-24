@@ -1,20 +1,11 @@
 package com.example.login.integration.x.token;
 
-import com.example.login.TestcontainersConfiguration;
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
 import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.ClassOrderer;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.context.annotation.Import;
 
 import javax.crypto.AEADBadTagException;
-import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.Random;
 

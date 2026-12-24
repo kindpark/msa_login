@@ -1,9 +1,9 @@
-package com.example.login.outbox;
+package com.example.login.global.outbox;
 
-import com.example.login.common.outbox.NonRetryableOutboxException;
-import com.example.login.common.outbox.RetryableOutboxException;
-import com.example.login.config.RabbitMQConfig;
-import com.example.login.event.EventMessage;
+import com.example.login.global.common.outbox.NonRetryableOutboxException;
+import com.example.login.global.common.outbox.RetryableOutboxException;
+import com.example.login.global.config.RabbitMQConfig;
+import com.example.login.global.event.EventMessage;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
@@ -45,14 +45,14 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class OutboxRelayService {
     // 마지막 성공 이후 이만큼 일시 실패만 이어지면 경고를 한 번 남긴다
-    static final Duration OUTAGE_WARN_AFTER = Duration.ofMinutes(1);
+    public static final Duration OUTAGE_WARN_AFTER = Duration.ofMinutes(1);
 
     private final RabbitTemplate rabbitTemplate;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
 
     // 경고 판단에 쓰는 시계. 테스트에서 시각을 바꿀 수 있게 필드로 둔다
-    Clock clock = Clock.systemUTC();
+    public Clock clock = Clock.systemUTC();
     // 발송기 전체의 상태 (행마다가 아니다). @Scheduled 는 한 스레드에서 순서대로 돌므로 동기화가 필요 없다.
     // null 이면 아직 기준이 없다는 뜻. 첫 실행 시각을 "마지막 성공"으로 보고 시작한다
     // → 서버를 켜자마자 실패해도 바로 경고하지 않는다
@@ -173,7 +173,7 @@ public class OutboxRelayService {
     }
 
     // 테스트에서 경고 상태를 확인할 때 쓴다
-    boolean isOutageWarned() {
+    public boolean isOutageWarned() {
         return outageWarned;
     }
 }

@@ -1,4 +1,4 @@
-package com.example.login.common.outbox;
+package com.example.login.global.common.outbox;
 
 public class NonRetryableOutboxException extends RuntimeException{
     public NonRetryableOutboxException(String message, Throwable cause){

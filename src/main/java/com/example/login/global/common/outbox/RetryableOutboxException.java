@@ -1,4 +1,4 @@
-package com.example.login.common.outbox;
+package com.example.login.global.common.outbox;
 
 /**
  * 브로커만 살아나면 보낼 수 있는 실패 (일시 실패). 지금은 nack 에만 쓴다.

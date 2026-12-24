@@ -1,4 +1,4 @@
-package com.example.login.security;
+package com.example.login.global.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;

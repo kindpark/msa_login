@@ -1,6 +1,6 @@
-package com.example.login.outbox;
+package com.example.login.global.outbox;
 
-import com.example.login.event.EventMessage;
+import com.example.login.global.event.EventMessage;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

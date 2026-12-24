@@ -10,7 +10,7 @@ import com.example.login.auth.dto.reset.PasswordResetResponseDto;
 import com.example.login.auth.service.PasswordResetService;
 import com.example.login.auth.service.AuthService;
 import com.example.login.auth.dto.update.UpdatePasswordRequestDto;
-import com.example.login.security.TokenCookieProvider;
+import com.example.login.global.security.TokenCookieProvider;
 import com.example.login.user.entity.Users;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -24,7 +24,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-import static com.example.login.security.TokenCookieProvider.REFRESH_TOKEN_COOKIE;
+import static com.example.login.global.security.TokenCookieProvider.REFRESH_TOKEN_COOKIE;
 
 @RestController
 @RequestMapping("/api/v1/users")

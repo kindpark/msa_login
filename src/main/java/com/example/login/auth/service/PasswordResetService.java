@@ -1,9 +1,9 @@
 package com.example.login.auth.service;
 
 import com.example.login.auth.AuthRepository;
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
-import com.example.login.common.PasswordPolicy;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
+import com.example.login.global.common.PasswordPolicy;
 import com.example.login.user.entity.Users;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

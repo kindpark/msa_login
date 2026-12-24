@@ -1,7 +1,7 @@
 package com.example.login.integration.x.service;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
 import com.example.login.integration.x.Provider;
 import com.example.login.integration.x.client.XTimelineClient;
 import com.example.login.integration.x.dto.XConnectionStatusResponse;
@@ -11,7 +11,6 @@ import com.example.login.integration.x.repository.ExternalAccountRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

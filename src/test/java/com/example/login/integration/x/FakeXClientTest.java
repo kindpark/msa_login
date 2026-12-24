@@ -1,8 +1,8 @@
 package com.example.login.integration.x;
 
-import com.example.login.common.BusinessException;
-import com.example.login.common.ErrorCode;
-import com.example.login.event.EventMessage;
+import com.example.login.global.common.BusinessException;
+import com.example.login.global.common.ErrorCode;
+import com.example.login.global.event.EventMessage;
 import com.example.login.integration.x.dto.XTimelineResponse;
 import com.example.login.user.entity.Users;
 import org.junit.jupiter.api.BeforeEach;

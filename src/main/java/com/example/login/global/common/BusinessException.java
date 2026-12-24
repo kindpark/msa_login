@@ -1,4 +1,4 @@
-package com.example.login.common;
+package com.example.login.global.common;
 
 import lombok.Getter;
 

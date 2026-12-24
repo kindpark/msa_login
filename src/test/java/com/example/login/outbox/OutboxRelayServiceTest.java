@@ -1,6 +1,9 @@
 package com.example.login.outbox;
 
-import com.example.login.event.EventMessage;
+import com.example.login.global.event.EventMessage;
+import com.example.login.global.outbox.Outbox;
+import com.example.login.global.outbox.OutboxRelayService;
+import com.example.login.global.outbox.OutboxRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
