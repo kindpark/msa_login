@@ -78,14 +78,17 @@ public class RefreshTokenStore {
         // 그러면 이 토큰은 정상적으로 쓸 수 있는데 revoke가 찾지 못합니다. 비밀번호를 재설정해도 그 토큰 하나는 TTL(최대 14일)까지 살아남습니다.
         // MULTI/EXEC 트랜잭션을 거는 방법으로 막습니다.
         redisTemplate.execute(new SessionCallback<List<Object>>(){
+            // 잘못써도 컴파일이 통과하고, 실행중에 터지는 문제를 타입을 명시하여 컴파일할때 잡히도록 설정
             @Override
             @SuppressWarnings("unchecked")
-            public List<Object> execute(RedisOperations operations) throws DataAccessException{
-                operations.multi();
-                operations.opsForValue().set(tokenKey, String.valueOf(userId), REFRESH_TOKEN_TTL);
-                operations.opsForSet().add(userTokenKey, hash);
-                operations.expire(userTokenKey, REFRESH_TOKEN_TTL);
-                return operations.exec();
+            public <K,V> List<Object> execute(RedisOperations<K, V> operations) throws DataAccessException{
+                RedisOperations<String, String> stringOps = (RedisOperations<String, String>) operations;
+
+                stringOps.multi();
+                stringOps.opsForValue().set(tokenKey, String.valueOf(userId), REFRESH_TOKEN_TTL);
+                stringOps.opsForSet().add(userTokenKey, hash);
+                stringOps.expire(userTokenKey, REFRESH_TOKEN_TTL);
+                return stringOps.exec();
             }
         });
     }
