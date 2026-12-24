@@ -43,14 +43,14 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class OutboxRelayService {
     // 첫 실패 이후 이만큼 일시 실패만 이어지면 경고를 한 번 남긴다
-    public static final Duration OUTAGE_WARN_AFTER = Duration.ofMinutes(1);
+    static final Duration OUTAGE_WARN_AFTER = Duration.ofMinutes(1);
 
     private final RabbitTemplate rabbitTemplate;
     private final OutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
 
     // 경고 판단에 쓰는 시계. 테스트에서 시각을 바꿀 수 있게 필드로 둔다
-    public Clock clock = Clock.systemUTC();
+    Clock clock = Clock.systemUTC();
 
     // 이번에 끊기기 시작한 시각(첫 일시 실패). null 이면 지금은 끊긴 상태가 아니다.
     // 실패할 때 비어 있으면 넣고, 성공하면 비운다. 마지막 성공부터 재면
@@ -166,7 +166,7 @@ public class OutboxRelayService {
     }
 
     // 테스트에서 경고 상태를 확인할 때 쓴다
-    public boolean isOutageWarned() {
+    boolean isOutageWarned() {
         return outageWarned;
     }
 }

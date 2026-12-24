@@ -1,8 +1,5 @@
-package com.example.login.common;
+package com.example.login.global.common;
 
-import com.example.login.global.common.BusinessException;
-import com.example.login.global.common.ErrorCode;
-import com.example.login.global.common.PasswordPolicy;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatCode;

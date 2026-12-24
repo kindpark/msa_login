@@ -1,6 +1,5 @@
-package com.example.login.security;
+package com.example.login.global.security;
 
-import com.example.login.global.security.JwtUtil;
 import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

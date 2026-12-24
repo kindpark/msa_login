@@ -4,8 +4,8 @@ import com.example.login.global.common.BusinessException;
 import com.example.login.global.common.ErrorCode;
 import com.example.login.integration.x.Provider;
 import com.example.login.integration.x.client.XTimelineClient;
-import com.example.login.integration.x.dto.XConnectionStatusResponse;
-import com.example.login.integration.x.dto.XTimelineResponse;
+import com.example.login.integration.x.dto.XConnectionStatusResponseDto;
+import com.example.login.integration.x.dto.XTimelineResponseDto;
 import com.example.login.integration.x.entity.ExternalAccount;
 import com.example.login.integration.x.repository.ExternalAccountRepository;
 import lombok.RequiredArgsConstructor;
@@ -44,17 +44,17 @@ public class XTimelineService {
     private long dailyLimit;
 
     @Transactional(readOnly = true)
-    public XConnectionStatusResponse getConnectionStatus(Long userId) {
+    public XConnectionStatusResponseDto getConnectionStatus(Long userId) {
         return externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider())
-                .map(account -> new XConnectionStatusResponse(true, account.getUsername()))
-                .orElseGet(() -> new XConnectionStatusResponse(false, null));
+                .map(account -> new XConnectionStatusResponseDto(true, account.getUsername()))
+                .orElseGet(() -> new XConnectionStatusResponseDto(false, null));
     }
 
     @Transactional
     public void disconnect(Long userId) {
         externalAccountRepository.deleteByUserIdAndProvider(userId, Provider.X.getProvider());
     }
-    public XTimelineResponse getTimeline(Long userId, String cursor, int size){
+    public XTimelineResponseDto getTimeline(Long userId, String cursor, int size){
         // DB 행 존재 여부로 연동 확인 (없으면 409 X_NOT_CONNECTED)
         ExternalAccount account = externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider())
                 .orElseThrow(() -> new BusinessException(ErrorCode.X_NOT_CONNECTED));
@@ -68,7 +68,7 @@ public class XTimelineService {
         String cacheJson = redisTemplate.opsForValue().get(cacheKey);
         if(cacheJson != null){
             try{
-                return objectMapper.readValue(cacheJson, XTimelineResponse.class);
+                return objectMapper.readValue(cacheJson, XTimelineResponseDto.class);
             }catch(JacksonException e){
                 log.warn("X 타임라인 캐시 역직렬화 실패, 원본 API 호출로 진행: key={}", cacheKey);
             }
@@ -77,7 +77,7 @@ public class XTimelineService {
         checkAndIncrementDailyLimit();
 
         // X API 호출
-        XTimelineResponse response = fetchWithTimeout(userId, cursor, size);
+        XTimelineResponseDto response = fetchWithTimeout(userId, cursor, size);
 
         // 실제 호출 성공 로그
         log.info("X API 호출 성공 - userId = {}, fetchedCount = {}", userId, response.getItems().size());
@@ -105,7 +105,7 @@ public class XTimelineService {
         }
     }
 
-    private XTimelineResponse fetchWithTimeout(Long userId, String cursor, int size) {
+    private XTimelineResponseDto fetchWithTimeout(Long userId, String cursor, int size) {
         try {
             return CompletableFuture
                     .supplyAsync(() -> xTimelineClient.fetchTimeline(userId, cursor, size))

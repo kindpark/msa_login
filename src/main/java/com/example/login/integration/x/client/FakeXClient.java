@@ -4,7 +4,7 @@ import com.example.login.global.common.BusinessException;
 import com.example.login.global.common.ErrorCode;
 import com.example.login.integration.x.dto.XAuthor;
 import com.example.login.integration.x.dto.XPost;
-import com.example.login.integration.x.dto.XTimelineResponse;
+import com.example.login.integration.x.dto.XTimelineResponseDto;
 import jakarta.annotation.PostConstruct;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -42,7 +42,7 @@ public class FakeXClient implements XTimelineClient {
     }
     // 타임라인을 들고오는 코드
     @Override
-    public XTimelineResponse fetchTimeline(Long userId, String cursor, int size) {
+    public XTimelineResponseDto fetchTimeline(Long userId, String cursor, int size) {
         switch (mode.toLowerCase()) {
             case "slow" -> {
                 try {
@@ -59,14 +59,14 @@ public class FakeXClient implements XTimelineClient {
 
         int startIndex = parseCursor(cursor);
         if (startIndex >= mockPosts.size()) {
-            return new XTimelineResponse(List.of(), null);
+            return new XTimelineResponseDto(List.of(), null);
         }
 
         int endIndex = Math.min(startIndex + size, mockPosts.size());
         List<XPost> sliced = mockPosts.subList(startIndex, endIndex);
         String nextCursor = (endIndex < mockPosts.size()) ? String.valueOf(endIndex) : null;
 
-        return new XTimelineResponse(sliced, nextCursor);
+        return new XTimelineResponseDto(sliced, nextCursor);
     }
     // 커서 나누는 코드
     private int parseCursor(String cursor) {

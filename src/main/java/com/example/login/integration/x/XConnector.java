@@ -1,6 +1,6 @@
 package com.example.login.integration.x;
 
-import com.example.login.integration.x.dto.XConnectionStatusResponse;
+import com.example.login.integration.x.dto.XConnectionStatusResponseDto;
 
 /**
  * X 연결 방법의 공통 모양. 구현이 둘이고 설정(integration.x.client)에 따라 하나만 빈이 된다.
@@ -13,7 +13,7 @@ import com.example.login.integration.x.dto.XConnectionStatusResponse;
 public interface XConnector {
     // cookie: x_oauth 쿠키에 넣을 값(browserToken). 쿠키가 필요 없으면(fake, 이미 연결됨) null
     public record ConnectResult(
-        XConnectionStatusResponse response,
+        XConnectionStatusResponseDto response,
         String cookie
     ){}
 

@@ -1,7 +1,7 @@
 package com.example.login.integration.x.client;
 
-import com.example.login.integration.x.dto.XTimelineResponse;
+import com.example.login.integration.x.dto.XTimelineResponseDto;
 
 public interface XTimelineClient {
-    XTimelineResponse fetchTimeline(Long userId, String cursor, int size);
+    XTimelineResponseDto fetchTimeline(Long userId, String cursor, int size);
 }

@@ -7,7 +7,7 @@ import java.util.List;
 
 @Getter
 @AllArgsConstructor
-public class XTimelineResponse {
+public class XTimelineResponseDto {
     List<XPost> items;
     String nextCursor;
 }

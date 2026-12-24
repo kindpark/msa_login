@@ -1,6 +1,6 @@
 package com.example.login.integration.x;
 
-import com.example.login.integration.x.dto.XConnectionStatusResponse;
+import com.example.login.integration.x.dto.XConnectionStatusResponseDto;
 import com.example.login.integration.x.entity.ExternalAccount;
 import com.example.login.integration.x.repository.ExternalAccountRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,17 +18,17 @@ public class FakeXConnector implements XConnector{
 
     @Override
     public ConnectResult connect(Long userId) {
-        XConnectionStatusResponse status =  externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider())
-                .map(account -> new XConnectionStatusResponse(true, account.getUsername()))
+        XConnectionStatusResponseDto status =  externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider())
+                .map(account -> new XConnectionStatusResponseDto(true, account.getUsername()))
                 .orElseGet(() -> {
                     try {
                         ExternalAccount saved = externalAccountRepository.save(ExternalAccount.createFakeX(userId));
-                        return new XConnectionStatusResponse(true, saved.getUsername());
+                        return new XConnectionStatusResponseDto(true, saved.getUsername());
                     } catch (DataIntegrityViolationException e) {
                         // 동시 요청으로 이미 생성된 경우 재조회하여 정상 응답
                         ExternalAccount existing = externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider())
                                 .orElseThrow();
-                        return new XConnectionStatusResponse(true, existing.getUsername());
+                        return new XConnectionStatusResponseDto(true, existing.getUsername());
                     }
                 });
         return new ConnectResult(status, null);

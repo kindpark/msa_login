@@ -3,7 +3,7 @@ package com.example.login.integration.x;
 import com.example.login.global.common.BusinessException;
 import com.example.login.global.common.ErrorCode;
 import com.example.login.global.event.EventMessage;
-import com.example.login.integration.x.dto.XTimelineResponse;
+import com.example.login.integration.x.dto.XTimelineResponseDto;
 import com.example.login.user.entity.Users;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -24,7 +24,7 @@ public class FakeXClientTest {
     // 커서 없이 10개 요청하면 10개를 주고 다음 커서도 10개를 주는 코드
     @Test
     void loadCursor(){
-        XTimelineResponse res = client.fetchTimeline(1L, null, 10);
+        XTimelineResponseDto res = client.fetchTimeline(1L, null, 10);
 
         //then
         assertThat(res.getItems()).hasSize(10);
@@ -35,7 +35,7 @@ public class FakeXClientTest {
     @Test
     void lastPage(){
         // given
-        XTimelineResponse res = client.fetchTimeline(1L, "20", 10);
+        XTimelineResponseDto res = client.fetchTimeline(1L, "20", 10);
 
         //then
         assertThat(res.getItems()).hasSize(10);

@@ -55,11 +55,11 @@ public class OfficialXClient implements XTimelineClient{
                 .build();
     }
     @Override
-    public XTimelineResponse fetchTimeline(Long userId, String cursor, int size){
+    public XTimelineResponseDto fetchTimeline(Long userId, String cursor, int size){
         return getXTimeline(userId, cursor, size);
     }
 
-    private XTimelineResponse getXTimeline(
+    private XTimelineResponseDto getXTimeline(
             Long userId,
             String cursor,
             int size
@@ -135,7 +135,7 @@ public class OfficialXClient implements XTimelineClient{
         if(response == null
                     || response.data() == null
                     || response.data().isEmpty()) {
-            return new XTimelineResponse(List.of(), cur);
+            return new XTimelineResponseDto(List.of(), cur);
         }
         // include user -> Map 변환
         Map<String, XResponse.UserInclude.XUsers> userMap = Optional.ofNullable(
@@ -178,6 +178,6 @@ public class OfficialXClient implements XTimelineClient{
                             url
                     );
                 }).toList();
-        return new XTimelineResponse(items, cur);
+        return new XTimelineResponseDto(items, cur);
     }
 }

@@ -3,7 +3,7 @@ package com.example.login.integration.x;
 import com.example.login.global.common.BusinessException;
 import com.example.login.integration.x.client.XTokenClient;
 import com.example.login.integration.x.dto.Verified;
-import com.example.login.integration.x.dto.XConnectionStatusResponse;
+import com.example.login.integration.x.dto.XConnectionStatusResponseDto;
 import com.example.login.integration.x.dto.XTokenResponse;
 import com.example.login.integration.x.dto.XUserInfo;
 import com.example.login.integration.x.entity.ExternalAccount;
@@ -33,16 +33,16 @@ public class OfficialXConnector implements XConnector{
         Optional<ExternalAccount> status =  externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider());
         // 이미 연결돼 있으면 새로 시작하지 않고 바로 돌려준다
         if(status.isPresent()){
-            return new ConnectResult(new XConnectionStatusResponse(true, status.get().getUsername()), null);
+            return new ConnectResult(new XConnectionStatusResponseDto(true, status.get().getUsername()), null);
         }
         // connect 는 "시작"만 한다. DB 저장은 허용을 누르고 돌아온 뒤(complete)라서 여기서 저장하지 않는다.
         XOAuthService.Start start = xoAuthService.start(userId);
 
         //ExternalAccount saved = externalAccountRepository.save(ExternalAccount.createFakeX(userId));
-        //return new XConnectionStatusResponse(true, saved.getUsername());
+        //return new XConnectionStatusResponseDto(true, saved.getUsername());
         // authorizeUrl 은 브라우저가 이동할 주소라 응답 본문에, browserToken 은 쿠키에. 둘은 같은 start 에서 나온 짝이어야 한다
         // (start 를 두 번 부르면 난수가 새로 만들어져 쿠키와 주소의 짝이 안 맞는다)
-        return new ConnectResult(new XConnectionStatusResponse(false, null, start.authorizeUrl()), start.browserToken());
+        return new ConnectResult(new XConnectionStatusResponseDto(false, null, start.authorizeUrl()), start.browserToken());
     }
 
     @Override
