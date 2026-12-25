@@ -44,7 +44,7 @@ public class AuthController {
                 clientIp = httpRequest.getRemoteAddr();
             }
 
-        Users user = authService.login(request.getEmail(), request.getPassword(), clientIp);
+        Users user = authService.login(request.email(), request.password(), clientIp);
         TokenPair tokenPair = authService.getTokens(user);
         ResponseCookie cookie = tokenCookieProvider.create(tokenPair.accessToken());
         ResponseCookie refreshCookie = tokenCookieProvider.createRefresh(tokenPair.refreshToken());

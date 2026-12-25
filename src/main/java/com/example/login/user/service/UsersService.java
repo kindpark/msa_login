@@ -1,6 +1,5 @@
 package com.example.login.user.service;
 
-import com.example.login.auth.repository.AuthRepository;
 import com.example.login.auth.service.AuthService;
 import com.example.login.global.common.BusinessException;
 import com.example.login.global.common.ErrorCode;
@@ -26,7 +25,6 @@ import java.util.List;
 @Transactional(readOnly = true) //읽기 전용으로 조회 성능 향상
 public class UsersService {
     private final UsersRepository usersRepository;
-    private final AuthRepository authRepository;
     private final FollowRepository followRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
@@ -73,20 +71,15 @@ public class UsersService {
         // (선택) 완전 삭제(Hard Delete)를 원할 경우 위 withdraw() 대신 아래 코드 사용
         //usersRepository.delete(user);
     }
-    @Transactional(readOnly = true)
     public UserMeResponseDto getMyInfo(Long userId) {
-        Users user = authRepository.findById(userId)
+        // user table을 바라봐도 결과는 같다.. 난 왜 authrepository를 받았을까..
+        Users user = usersRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        return new UserMeResponseDto(
-                user.getId(),
-                user.getEmail(),
-                user.getNickname(),
-                user.getRole()
-        );
+        return UserMeResponseDto.from(user);
     }
 
-    // 임시
+    // 타 서비스에서 유저가 탈퇴상태인지 아닌지 판단
     public boolean existsById(Long userId){
         return usersRepository.existsById(userId);
     }
@@ -102,7 +95,6 @@ public class UsersService {
     private static final int MAX_IDS = 100;
 
     // 닉네임 일괄 조회: 요청한 ID 중 존재하는 사용자만 공개 정보로 돌려준다
-    @Transactional(readOnly = true)
     public List<UserResponseDto> getUsersByIds(List<Long> ids){
         if (ids == null || ids.isEmpty()) {
             return List.of();

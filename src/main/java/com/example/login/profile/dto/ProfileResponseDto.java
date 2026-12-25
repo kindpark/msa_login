@@ -1,29 +1,24 @@
 package com.example.login.profile.dto;
 
 import com.example.login.user.entity.Users;
-import lombok.AllArgsConstructor;
 import lombok.Builder;
-import lombok.Getter;
-import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
-@Getter
-@AllArgsConstructor
-@NoArgsConstructor
 @Builder
-public class ProfileResponseDto {
-    private Long id;
-    private String handle;
-    private String nickname;
-    private String bio;
-    private String profileImageUrl;
-    private String bannerImageUrl;
-    private LocalDateTime createdAt;
-    private Long followerCount;
-    private Long followingCount;
-    private Boolean me;
-    private Boolean followedByMe;
+public record ProfileResponseDto(
+        Long id,
+        String handle,
+        String nickname,
+        String bio,
+        String profileImageUrl,
+        String bannerImageUrl,
+        LocalDateTime createdAt,
+        Long followerCount,
+        Long followingCount,
+        Boolean me,
+        Boolean followedByMe
+) {
     // MSA로 나누면 PostCount를 이벤트로 받도록 한다.
     public static ProfileResponseDto from(
             Users user,

@@ -27,9 +27,9 @@ public class FakeXClientTest {
         XTimelineResponseDto res = client.fetchTimeline(1L, null, 10);
 
         //then
-        assertThat(res.getItems()).hasSize(10);
-        assertThat(res.getItems().get(0).getId()).isEqualTo("post_1");
-        assertThat(res.getNextCursor()).isEqualTo("10");
+        assertThat(res.items()).hasSize(10);
+        assertThat(res.items().get(0).id()).isEqualTo("post_1");
+        assertThat(res.nextCursor()).isEqualTo("10");
     }
     // 마지막 페이지일때 다음 페이지는 null
     @Test
@@ -38,9 +38,9 @@ public class FakeXClientTest {
         XTimelineResponseDto res = client.fetchTimeline(1L, "20", 10);
 
         //then
-        assertThat(res.getItems()).hasSize(10);
-        assertThat(res.getItems().get(9).getId()).isEqualTo("post_30");
-        assertThat(res.getNextCursor()).isNull();
+        assertThat(res.items()).hasSize(10);
+        assertThat(res.items().get(9).id()).isEqualTo("post_30");
+        assertThat(res.nextCursor()).isNull();
 
     }
     // 에러모드를 상정

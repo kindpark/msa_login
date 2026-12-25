@@ -52,17 +52,17 @@ public class ProfileService {
 
         Users user = usersRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
-        if(dto.getHandle() != null
-                && !Objects.equals(dto.getHandle(), user.getHandle())
-                && usersRepository.existsByHandle(dto.getHandle())){
+        if(dto.handle() != null
+                && !Objects.equals(dto.handle(), user.getHandle())
+                && usersRepository.existsByHandle(dto.handle())){
             throw new BusinessException(ErrorCode.DUPLICATE_HANDLE);
         }
         user.updateUsersInfo(
-                dto.getNickname(),
-                dto.getProfileImageUrl(),
-                dto.getBio(),
-                dto.getHandle(),
-                dto.getBannerImageUrl()
+                dto.nickname(),
+                dto.profileImageUrl(),
+                dto.bio(),
+                dto.handle(),
+                dto.bannerImageUrl()
         );
     }
     //팔로워 반환

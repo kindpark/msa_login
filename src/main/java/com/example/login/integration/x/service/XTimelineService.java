@@ -80,7 +80,7 @@ public class XTimelineService {
         XTimelineResponseDto response = fetchWithTimeout(userId, cursor, size);
 
         // 실제 호출 성공 로그
-        log.info("X API 호출 성공 - userId = {}, fetchedCount = {}", userId, response.getItems().size());
+        log.info("X API 호출 성공 - userId = {}, fetchedCount = {}", userId, response.items().size());
         // 캐시 저장(TTL 60초..?)
         try{
             String jsonToCache = objectMapper.writeValueAsString(response);
