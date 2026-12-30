@@ -20,4 +20,8 @@ public class InternalFollowController {
             @PathVariable Long id){
         return ResponseEntity.ok(followService.getFollows(id));
     }
+    @GetMapping("/users/{followerId}/following/{followingId}")
+    public ResponseEntity<Boolean> isFollow(@PathVariable Long followerId, @PathVariable Long followingId){
+        return ResponseEntity.ok(followService.isFollow(followerId, followingId));
+    }
 }
