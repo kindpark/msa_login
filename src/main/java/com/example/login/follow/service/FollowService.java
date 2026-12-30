@@ -58,4 +58,9 @@ public class FollowService {
     public List<Long> getFollows(Long id){
         return followRepository.findFollowingIds(id);
     }
+
+    @Transactional(readOnly = true)
+    public Boolean isFollow(Long followerId, Long followingId){
+        return followRepository.existsByFollowerIdAndFollowingId(followerId, followingId);
+    }
 }
