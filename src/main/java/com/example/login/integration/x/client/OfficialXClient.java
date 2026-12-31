@@ -3,11 +3,13 @@ package com.example.login.integration.x.client;
 import com.example.login.global.common.BusinessException;
 import com.example.login.global.common.ErrorCode;
 import com.example.login.integration.x.Provider;
-import com.example.login.integration.x.dto.*;
+import com.example.login.integration.x.dto.XAuthor;
+import com.example.login.integration.x.dto.XPost;
+import com.example.login.integration.x.dto.XResponse;
+import com.example.login.integration.x.dto.XTimelineResponseDto;
 import com.example.login.integration.x.entity.ExternalAccount;
 import com.example.login.integration.x.repository.ExternalAccountRepository;
-import com.example.login.integration.x.service.XAccountService;
-import com.example.login.integration.x.token.TokenCipher;
+import com.example.login.integration.x.token.XTokenProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -31,24 +33,18 @@ import java.util.stream.Collectors;
 @ConditionalOnProperty(name = "integration.x.client", havingValue = "official")
 public class OfficialXClient implements XTimelineClient{
     private final ExternalAccountRepository externalAccountRepository;
-    private final TokenCipher tokenCipher;
     private final RestClient restClient;
-    private final XTokenClient xTokenClient;
-    private final XAccountService xAccountService;
+    private final XTokenProvider xTokenProvider;
     private static final String X_HOST = "https://x.com/";
     public OfficialXClient(
             ExternalAccountRepository externalAccountRepository,
-            TokenCipher tokenCipher,
-            XAccountService xAccountService,
-            XTokenClient xTokenClient
+            XTokenProvider xTokenProvider
     ){
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
         requestFactory.setReadTimeout(Duration.ofSeconds(5));
         this.externalAccountRepository = externalAccountRepository;
-        this.tokenCipher = tokenCipher;
-        this.xAccountService = xAccountService;
-        this.xTokenClient = xTokenClient;
+        this.xTokenProvider = xTokenProvider;
         this.restClient = RestClient
                 .builder()
                 .requestFactory(requestFactory)
@@ -59,33 +55,14 @@ public class OfficialXClient implements XTimelineClient{
         return getXTimeline(userId, cursor, size);
     }
 
-    private XTimelineResponseDto getXTimeline(
-            Long userId,
-            String cursor,
-            int size
-    ) {
+    private XTimelineResponseDto getXTimeline(Long userId, String cursor, int size) {
         int pageSize = Math.min(Math.max(size, 1), 20);
         // account 확인
         ExternalAccount account = externalAccountRepository.findByUserIdAndProvider(userId, Provider.X.getProvider())
                 .orElseThrow(() -> new BusinessException(ErrorCode.X_NOT_CONNECTED));
 
-        String accessToken;
-        // 토큰이 만료되었다면 자격 상실 에러 보냄
-        if (account.getTokenExpiresAt() != null && account.getTokenExpiresAt().isBefore(LocalDateTime.now())) {
-            String refer = account.getRefreshToken();
-            if (refer == null) {
-                throw new BusinessException(ErrorCode.X_TOKEN_EXPIRED);
-            }
-            // 토큰을 복호화한다.
-            String decryptToken = tokenCipher.decrypt(refer);
-            // 새로운 토큰을 받는다. 나는 토큰을 그대로 줘버려서 새로운 토큰을 받을수가 없었다.
-            XTokenResponse newToken = xTokenClient.refresh(decryptToken);
-            xAccountService.updateTokens(userId, newToken);
-            accessToken = newToken.accessToken();
-        }else{
-            accessToken = tokenCipher.decrypt(account.getAccessToken());
-        }
         XResponse response;
+        String accessToken = xTokenProvider.getAccessToken(userId);
         try {
             response = restClient.get()
                     .uri(uriBuilder -> uriBuilder
@@ -101,7 +78,7 @@ public class OfficialXClient implements XTimelineClient{
                             //getUserId -> 마찬가지
                             //external -> X가 준 내 번호. 이것이 진짜 식별자
                             .build(account.getExternalUserId()))
-                    .headers(headers -> headers.setBearerAuth(accessToken)) // bearer 인증
+                    .headers(headers -> headers.setBearerAuth(accessToken))// bearer 인증
                     .retrieve() //응답을 받는다.
                     .body(XResponse.class);
 

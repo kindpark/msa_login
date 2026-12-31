@@ -12,6 +12,7 @@ import org.springframework.data.redis.core.ScanOptions;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -23,8 +24,9 @@ public class UserDeletedIntegrationListener {
     private final ExternalAccountRepository externalAccountRepository;
     private final StringRedisTemplate redisTemplate;
     private final XConnector xConnector;
+    private final TransactionTemplate transactionTemplate;
+
     @RabbitListener(queues = RabbitMQConfig.INTEGRATION_USER_DELETED_QUEUE)
-    @Transactional
     public void onUserDeleted(EventMessage event) {
         Long userId = event.getActorId();
         if (userId == null) {
@@ -35,10 +37,13 @@ public class UserDeletedIntegrationListener {
         log.info("RabbitMQ user.deleted 수신 - 외부 연동 계정 및 캐시 삭제 시작: userId={}, eventId={}",
                 userId, event.getEventId());
         xConnector.revoke(userId);
-        // DB에 저장된 외부 계정(X 토큰 포함) 일괄 삭제
-        externalAccountRepository.deleteAllByUserId(userId);
-        // Redis 타임라인 캐시 정리
-        evict(userId);
+        transactionTemplate.executeWithoutResult(status -> {
+                    // DB에 저장된 외부 계정(X 토큰 포함) 일괄 삭제
+                    externalAccountRepository.deleteAllByUserId(userId);
+                    // Redis 타임라인 캐시 정리
+                    evict(userId);
+                }
+        );
 
         log.info("RabbitMQ user.deleted 처리 완료: userId={}", userId);
     }
