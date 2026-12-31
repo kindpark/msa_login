@@ -43,7 +43,7 @@ public class XTokenProvider {
                 if(e.getErrorCode() != ErrorCode.X_TOKEN_EXPIRED){
                     throw e;
                 }
-                // 100ms 간격으로 5번 DB를 다시 읽는다.
+                // 200ms 간격으로 15번 DB를 다시 읽는다.
                 for (int i = 0; i < 15; i++) {
                     try {
                         Thread.sleep(200);

@@ -39,6 +39,7 @@ public class XTokenClient {
     ){
         SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
         requestFactory.setConnectTimeout(Duration.ofSeconds(3));
+        // 5초로 했더니 끊김 문제가 있어 10초로 조정 갱신 응답을 놓치면 새 토큰을 잃어 연결이 끊김
         requestFactory.setReadTimeout(Duration.ofSeconds(10));
         this.restClient = RestClient.builder().requestFactory(requestFactory)
                 .build();
