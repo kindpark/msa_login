@@ -26,6 +26,12 @@ public interface FollowRepository extends JpaRepository<Follow, Long> {
     @Query("delete from Follow f" +
             " where f.followerId =:userId or f.followingId =:userId")
     void deleteAllByUser(@Param("userId") Long userId);
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("delete  " +
+            "from Follow f " +
+            "where (f.followerId =:a and f.followingId =:b) " +
+            "or (f.followingId =:a and f.followerId=:b)")
+    void deleteFollowBetween(@Param("a") Long userA, @Param("b") Long userB);
 
     Long countByFollowerId(Long followerId);
 

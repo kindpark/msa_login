@@ -26,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 
@@ -68,8 +69,10 @@ public class AuthService {
         if (!passwordEncoder.matches(dto.currentPassword(), user.getPasswordHash())) {
             throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
         }
-
-        user.changePassword(passwordEncoder.encode(dto.newPassword()));
+        int updateCount = authRepository.updateByPassword(user.getId(), passwordEncoder.encode(dto.newPassword()),user.getPasswordHash(), LocalDateTime.now());
+        if(updateCount == 0){
+            throw new BusinessException(ErrorCode.LOCK_CONFLICT);
+        }
         revokeTokenMessage(userId);
     }
     //로그인

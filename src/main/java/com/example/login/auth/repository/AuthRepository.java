@@ -1,8 +1,13 @@
 package com.example.login.auth.repository;
 
 import com.example.login.user.entity.Users;
+import org.hibernate.annotations.DynamicUpdate;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,4 +23,11 @@ public interface AuthRepository extends JpaRepository<Users, Long> {
 
     //이름 기반 유저 정보 탐색
     List<Users> findByNickname(String name);
+
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Users u " +
+            "set u.passwordHash =:newPassword, u.updatedAt=:now " +
+            "where u.id=:id and u.passwordHash=:oldPassword and u.deletedAt is null")
+    int updateByPassword(@Param("id") Long id, @Param("newPassword")String newPassword, @Param("oldPassword")String oldPassword, @Param("now")LocalDateTime now);
+
 }

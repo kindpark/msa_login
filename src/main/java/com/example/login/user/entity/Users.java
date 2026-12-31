@@ -6,6 +6,7 @@ import jakarta.persistence.*;
 import java.util.regex.Pattern;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.SQLRestriction;
 
 import java.time.LocalDateTime;
@@ -13,6 +14,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name="users")
 @Getter
+@DynamicUpdate
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 @SQLRestriction("deleted_at is null")
 public class Users {
@@ -65,9 +67,11 @@ public class Users {
 
     // 엔티티는 외부 기술(PasswordEncoder 등)을 몰라야 함.
     // 비즈니스 메서드는 순수한 값만 인자로 받아서 변경함.
+    /*
     public void changePassword(String newEncodedPassword) {
         this.passwordHash = newEncodedPassword;
     }
+     */
     public void updateUsersInfo(
             String nickname,
             String profileImageUrl,

@@ -18,6 +18,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
@@ -107,7 +108,10 @@ public class PasswordResetService {
         // 토큰 발급 뒤 탈퇴했다면 @SQLRestriction 때문에 조회되지 않는다 → 같은 에러
         Users user = authRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.INVALID_RESET_TOKEN));
-        user.changePassword(passwordEncoder.encode(newPassword));
+        int updateCount = authRepository.updateByPassword(user.getId(), passwordEncoder.encode(newPassword),user.getPasswordHash(), LocalDateTime.now());
+        if(updateCount == 0){
+            throw new BusinessException(ErrorCode.INVALID_RESET_TOKEN);
+        }
         // 비밀번호가 실제로 바뀌는 여기서 폐기한다. 1단계(request)에서 하면 확인만 해도 주인이 로그아웃되고,
         // 그 뒤 변경 전까지 새로 만들어진 세션은 살아남는다
         authService.revokeTokenMessage(userId);
