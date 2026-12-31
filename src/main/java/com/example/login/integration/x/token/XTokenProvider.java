@@ -44,9 +44,9 @@ public class XTokenProvider {
                     throw e;
                 }
                 // 100ms 간격으로 5번 DB를 다시 읽는다.
-                for (int i = 0; i < 5; i++) {
+                for (int i = 0; i < 15; i++) {
                     try {
-                        Thread.sleep(100);
+                        Thread.sleep(200);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         throw new BusinessException(ErrorCode.X_UNAVAILABLE);
