@@ -91,9 +91,15 @@ public class AuthController {
     @PatchMapping("/password")
     public ResponseEntity<Void> updatePassword(
             @AuthenticationPrincipal Long userId, // JWT에서 사용자 PK 추출
-            @Valid @RequestBody UpdatePasswordRequestDto requestDto) {
+            @Valid @RequestBody UpdatePasswordRequestDto requestDto,
+            HttpServletResponse response) {
 
-        authService.updatePassword(userId, requestDto);
+        Users user = authService.updatePassword(userId, requestDto);
+        // 다른 기기는 모두 로그아웃되고, 이 기기만 새 토큰으로 이어 간다.
+        // 폐기 전에 만들면 새 토큰까지 폐기되므로 반드시 updatePassword 가 끝난 뒤에 만든다
+        TokenPair tokenPair = authService.getTokens(user);
+        response.addHeader(HttpHeaders.SET_COOKIE, tokenCookieProvider.create(tokenPair.accessToken()).toString());
+        response.addHeader(HttpHeaders.SET_COOKIE, tokenCookieProvider.createRefresh(tokenPair.refreshToken()).toString());
         return ResponseEntity.ok().build();
     }
     @PostMapping("/refresh")
