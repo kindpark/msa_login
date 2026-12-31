@@ -59,9 +59,7 @@ public class UsersService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.UNAUTHORIZED));
 
         // 본인 확인 (일반 로그인 회원의 경우 비밀번호 검증)
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
-        }
+        authService.verifyCurrentPassword(user, request.getPassword());
         // 회원 상태 변경 및 개인정보 마스킹 (Soft Delete)
         user.withdraw();
         authService.revokeTokenMessage(userId);

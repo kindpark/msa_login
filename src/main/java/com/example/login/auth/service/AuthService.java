@@ -48,6 +48,8 @@ public class AuthService {
     private final TransactionTemplate transactionTemplate;
     private static final String LOGIN_FAIL_EMAIL_PREFIX = "login:fail:email:";
     private static final String LOGIN_FAIL_IP_PREFIX = "login:fail:ip:";
+    // 로그인한 뒤의 비밀번호 확인 (비밀번호 변경, 탈퇴)
+    private static final String PASSWORD_FAIL_PREFIX = "password:fail:";
     // 개인 패스워드
     private static final Integer MAX_PERSONAL_FAIL_COUNT = 5;
     // IP
@@ -60,20 +62,35 @@ public class AuthService {
     }
 
     // 비밀번호 직접 변경 (마이페이지용)
+    // 모든 기기의 토큰을 폐기한다. 바꾼 기기는 컨트롤러가 커밋 뒤 새 토큰을 줘서 로그인을 유지한다
     @Transactional
-    public void updatePassword(Long userId, UpdatePasswordRequestDto dto) {
+    public Users updatePassword(Long userId, UpdatePasswordRequestDto dto) {
         PasswordPolicy.checkLength(dto.newPassword());
         Users user = authRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
 
-        if (!passwordEncoder.matches(dto.currentPassword(), user.getPasswordHash())) {
-            throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
-        }
+        verifyCurrentPassword(user, dto.currentPassword());
         int updateCount = authRepository.updateByPassword(user.getId(), passwordEncoder.encode(dto.newPassword()),user.getPasswordHash(), LocalDateTime.now());
         if(updateCount == 0){
             throw new BusinessException(ErrorCode.LOCK_CONFLICT);
         }
         revokeTokenMessage(userId);
+        return user;
+    }
+
+    // 로그인한 사용자의 현재 비밀번호 확인. 15분에 5번 틀리면 맞는 비밀번호도 막는다.
+    // 로그인을 훔친 사람이 비밀번호를 계속 넣어 보는 것을 막는다.
+    // - 누구인지 이미 알기 때문에 사용자 ID 로만 센다. IP 를 넣으면 IP 를 바꿔 피할 수 있다
+    // - 변경과 탈퇴가 횟수를 같이 쓴다. 따로 세면 두 배로 시도할 수 있다
+    public void verifyCurrentPassword(Users user, String rawPassword) {
+        String key = PASSWORD_FAIL_PREFIX + user.getId();
+        if (isBlocked(key, MAX_PERSONAL_FAIL_COUNT)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_RESET_ATTEMPTS);
+        }
+        if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
+            throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
+        }
+        redisTemplate.delete(key);
     }
     //로그인
     // 이메일이 없는 경우와 비밀번호가 틀린 경우를 같은 에러로 돌려준다.
